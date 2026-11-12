@@ -6,9 +6,10 @@ import { syncServerNow } from '../lib/sources/clock';
 import { fetchHubConfig, loadGeneratorInput, type HubConfigRow, type RoleRow } from '../lib/plan/inputs';
 import { slotTotals, toDraftPayload, viewFromPayload, type ExceptionRow, type ViewPlan, type ViewSlot, type ViewUnit } from '../lib/plan/model';
 import { activatePlan, fetchPlan, fetchPlanHeads, moveUnit, saveDraft } from '../lib/plan/store';
-import { formatDateTime, formatDay } from '../lib/time';
+import { cycleName, dayInWeek, dayName, momentName } from '../lib/dayLabel';
 import type { DraftPayload } from '../../supabase/functions/_shared/plan_admin';
 import type { HubRef } from '../router';
+import { mountClose } from './planClose';
 import { errorBox, esc, fmtInt, header, loadBar, pinDialog, toast } from '../ui';
 
 const LAYER_LABEL: Record<Layer, string> = {
@@ -93,6 +94,8 @@ function paint(box: HTMLElement, st: State): void {
     ${tabsAndActions(st)}
     ${p ? planBody(p, st) : emptyState(st)}`;
   wire(box, st);
+  const closeEl = box.querySelector<HTMLElement>('#plan-close');
+  if (p && closeEl) void mountClose(closeEl, p, st.roles, st.today, () => reload(box, st, st.tab ?? 'active'));
 }
 
 function emptyState(st: State): string {
@@ -124,12 +127,12 @@ function tabsAndActions(st: State): string {
 }
 
 function planLine(p: ViewPlan, st: State): string {
-  const weeks = `${p.cycleWeeks} semanas desde ${formatDay(p.cycleStart)}`;
+  const weeks = cycleName(p);
   const gw = p.slots[0]?.globalWeek;
   const global = gw ? `, semana global ${gw}` : '';
   if (p.status === 'preview') return `Ciclo de ${weeks}${global}. Todavía no está guardado: revisa y guarda el borrador para poder mover ubicaciones.`;
-  if (p.status === 'draft') return `Borrador del ciclo ${p.cycleNo}: ${weeks}${global}. Guardado ${p.createdAt ? formatDateTime(new Date(p.createdAt)) : ''}. Mueve ubicaciones si hace falta y luego actívalo.${st.active ? ' Al activarlo, el plan activo actual se cierra sin cambios.' : ''}`;
-  return `Ciclo ${p.cycleNo}: ${weeks}${global}. Activo desde ${p.activatedAt ? formatDateTime(new Date(p.activatedAt)) : ''}.`;
+  if (p.status === 'draft') return `Borrador del ciclo ${p.cycleNo}: ${weeks}${global}. Guardado ${p.createdAt ? momentName(new Date(p.createdAt), p) : ''}. Mueve ubicaciones si hace falta y luego actívalo.${st.active ? ' Al activarlo, el plan activo actual se cierra sin cambios.' : ''}`;
+  return `Ciclo ${p.cycleNo}: ${weeks}${global}. Activo desde ${p.activatedAt ? momentName(new Date(p.activatedAt), p) : ''}.`;
 }
 
 function planBody(p: ViewPlan, st: State): string {
@@ -157,6 +160,7 @@ function planBody(p: ViewPlan, st: State): string {
     ${rolesCard(p, st)}
     ${report.messages?.length ? `<section class="c-card ic-card"><h2 class="ic-subhead">Reporte de carga</h2><ul class="ic-msgs">${report.messages.map((m) => `<li>${esc(m)}</li>`).join('')}</ul></section>` : ''}
     ${weekGrid(p, st)}
+    ${p.id !== null ? '<div id="plan-close"></div>' : ''}
     ${exceptionsPanel(report.exceptionList ?? [])}`;
 }
 
@@ -221,7 +225,7 @@ function weekGrid(p: ViewPlan, st: State): string {
       ${movable ? '<p class="c-help">Toca una ubicación para moverla a otro día o rol. Los días que ya pasaron no se cambian.</p>' : ''}
       <div class="c-table-wrap ic-grid-wrap">
         <table class="c-table ic-grid">
-          <thead><tr><th>Rol</th>${days.map((d) => `<th${d === st.today ? ' class="is-today"' : ''}>${esc(formatDay(d))}${d === st.today ? ' · hoy' : ''}</th>`).join('')}</tr></thead>
+          <thead><tr><th>Rol</th>${days.map((d) => `<th${d === st.today ? ' class="is-today"' : ''}>${esc(dayInWeek(d))}${d === st.today ? ' · hoy' : ''}</th>`).join('')}</tr></thead>
           <tbody>${rows.join('')}</tbody>
         </table>
       </div>
@@ -365,11 +369,10 @@ async function onMove(box: HTMLElement, st: State, chip: HTMLButtonElement): Pro
   const days = [...new Set(targets.map((s) => s.day))].sort();
   const roles = planRoleKeys(draft, st).filter((k) => targets.some((s) => s.role === k));
   const fields = `
-    <div class="ic-move-from"><b>${esc(unit.unitKey)}</b><span class="ic-muted">${fmtInt(Math.round(unit.skuCount + unit.looseCount))} SKUs · ${fmtInt(Math.round(unit.positiveEst))} con stock · ahora ${esc(formatDay(fromDay))}, ${esc(roleLabel(st, fromRole))}${chip.dataset.extra === 'true' ? ' (bloque extra)' : ''}</span></div>
+    <div class="ic-move-from"><b>${esc(unit.unitKey)}</b><span class="ic-muted">${fmtInt(Math.round(unit.skuCount + unit.looseCount))} SKUs · ${fmtInt(Math.round(unit.positiveEst))} con stock · ahora ${esc(dayName(fromDay, draft))}, ${esc(roleLabel(st, fromRole))}${chip.dataset.extra === 'true' ? ' (bloque extra)' : ''}</span></div>
     <label class="c-field"><span class="c-label">Día</span>
       <select class="c-select c-select--sm" name="day">${days.map((d) => {
-        const w = targets.find((s) => s.day === d)!.week;
-        return `<option value="${d}"${d === fromDay ? ' selected' : ''}>${esc(formatDay(d))} · semana ${w}</option>`;
+        return `<option value="${d}"${d === fromDay ? ' selected' : ''}>${esc(dayName(d, draft))}</option>`;
       }).join('')}</select></label>
     <label class="c-field"><span class="c-label">Rol</span>
       <select class="c-select c-select--sm" name="role">${roles.map((k) => `<option value="${k}"${k === fromRole ? ' selected' : ''}>${esc(roleLabel(st, k))}</option>`).join('')}</select></label>`;

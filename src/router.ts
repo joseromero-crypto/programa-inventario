@@ -6,7 +6,8 @@ export type View =
   | { name: 'hub'; hub: HubRef }
   | { name: 'fuentes'; hub?: HubRef }
   | { name: 'plan'; hub: HubRef }
-  | { name: 'ruta'; hub: HubRef };
+  | { name: 'ruta'; hub: HubRef }
+  | { name: 'seguimiento'; hub: HubRef };
 
 type Renderer = (view: View) => void;
 let render: Renderer = () => {};

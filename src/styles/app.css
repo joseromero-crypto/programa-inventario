@@ -107,3 +107,42 @@ button.ic-unit:hover{background:var(--c-surface-hover);border-color:var(--c-line
 .ic-stop-nums span{white-space:nowrap}
 .ic-stop-nums b{color:var(--c-ink);font-size:16px}
 .ic-tags{display:flex;flex-wrap:wrap;gap:4px}
+
+/* Seguimiento */
+.ic-mt0{margin-top:0}
+.ic-seg-full{display:flex;width:100%}
+.ic-seg-full button{flex:1;min-width:0;padding:0 8px}
+.ic-fresh{gap:6px}
+.ic-fresh-when{font-size:18px;font-weight:800;white-space:nowrap}
+.ic-cov{font-size:34px;font-weight:800;letter-spacing:-.02em;line-height:1;white-space:nowrap}
+.ic-aisles{display:flex;flex-direction:column;gap:6px}
+.ic-aisle .c-list-row-meta{white-space:nowrap;font-size:12px}
+.ic-aisle .c-list-row{flex-wrap:wrap;row-gap:0;padding-top:8px;padding-bottom:8px}
+.ic-aisle .c-list-row-title{flex:1 1 auto}
+.ic-chev{font-size:22px;font-weight:700;color:var(--c-muted);transition:transform .15s}
+.ic-chev.is-open{transform:rotate(90deg)}
+.ic-aisle.is-open>.c-list-row{background:var(--c-surface-hover)}
+.ic-shelves{display:flex;flex-direction:column;gap:6px;padding:6px 0 10px 12px;border-left:2px solid var(--c-line);margin-left:12px}
+.ic-shelf{display:flex;flex-direction:column;gap:8px;padding:12px 14px;border-radius:16px;background:var(--c-white);border:1.5px solid var(--c-line)}
+.ic-shelf-key{font-size:17px;font-weight:800;white-space:nowrap}
+.ic-visit{display:flex;flex-direction:column;gap:3px;padding-top:8px;border-top:1px solid var(--c-line)}
+.ic-visit-top{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.ic-visit-when{font-size:14px;font-weight:700;white-space:nowrap}
+.ic-st{flex-shrink:0}
+.ic-tag-line{background:transparent;color:var(--c-ink);box-shadow:inset 0 0 0 1.5px var(--c-line)}
+.c-card .c-tag:not(.c-tag--ink):not(.ic-tag-line){background:var(--c-white)}
+.ic-daylist{list-style:none;display:flex;flex-direction:column}
+.ic-daylist li{display:flex;justify-content:space-between;align-items:center;gap:10px;min-height:52px;padding:6px 0;border-top:1px solid var(--c-line);font-size:15px}
+.ic-daylist li:first-child{border-top:none}
+.ic-never{display:flex;flex-direction:column;gap:4px;padding:10px 0;border-top:1px solid var(--c-line)}
+.ic-card .ic-units{margin-bottom:4px}
+
+/* Weekly close */
+.ic-close-list{display:flex;flex-direction:column;gap:6px;padding-left:18px;font-size:14px}
+.ic-close-changes{max-height:360px;overflow:auto}
+.ic-daylist-key{display:flex;flex-direction:column;min-width:0}
+.ic-shelf .c-tag:not(.c-tag--ink):not(.ic-tag-line){background:var(--c-surface)}
+.ic-sum-cells{grid-template-columns:repeat(4,minmax(0,1fr))}
+.ic-sum-cells .c-cell{padding-left:8px;padding-right:6px}
+.ic-sum-cells .c-cell span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ic-card .ic-unit{background:var(--c-white)}

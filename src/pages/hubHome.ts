@@ -1,5 +1,5 @@
 import { go, type HubRef } from '../router';
-import { header, navRow, soonRow } from '../ui';
+import { header, navRow } from '../ui';
 
 export function renderHubHome(root: HTMLElement, hub: HubRef): void {
   root.innerHTML = `
@@ -8,7 +8,7 @@ export function renderHubHome(root: HTMLElement, hub: HubRef): void {
       <nav class="c-list">
         ${navRow('Ruta del día', 'data-go="ruta"')}
         ${navRow('Plan', 'data-go="plan"')}
-        ${soonRow('Seguimiento')}
+        ${navRow('Seguimiento', 'data-go="seguimiento"')}
       </nav>
       <section class="ic-section">
         <h2 class="c-label">Administración</h2>
@@ -16,7 +16,7 @@ export function renderHubHome(root: HTMLElement, hub: HubRef): void {
       </section>
     </main>`;
   root.querySelectorAll<HTMLElement>('[data-go]').forEach((b) => b.addEventListener('click', () => {
-    const name = b.dataset.go as 'ruta' | 'plan' | 'fuentes';
+    const name = b.dataset.go as 'ruta' | 'plan' | 'seguimiento' | 'fuentes';
     go({ name, hub });
   }));
 }

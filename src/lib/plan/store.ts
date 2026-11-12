@@ -2,6 +2,8 @@
 import type { RoleKey } from '../../generator/types';
 import type { AdminAction, DraftPayload } from '../../../supabase/functions/_shared/plan_admin';
 import { supabase } from '../supabase';
+import type { CloseResult } from '../../../supabase/functions/_shared/week_close';
+import type { CurrentRow } from '../../../supabase/functions/_shared/close_admin';
 import { byWalk, type StoredReport, type ViewPlan, type ViewSlot } from './model';
 
 const PAGE = 1000;
@@ -110,3 +112,18 @@ async function admin<T>(pin: string, body: AdminAction): Promise<T> {
 export const saveDraft = (pin: string, plan: DraftPayload) => admin<{ plan_id: number; cycle_no: number; slots: number; units: number; replaced_drafts: number }>(pin, { action: 'save_draft', plan });
 export const moveUnit = (pin: string, plan_id: number, slot_unit_id: number, day: string, role: RoleKey) => admin<{ ok: true; unit_key: string }>(pin, { action: 'move', plan_id, slot_unit_id, day, role });
 export const activatePlan = (pin: string, plan_id: number) => admin<{ ok: true; previous_plan: number | null }>(pin, { action: 'activate', plan_id });
+
+// ───────────── weekly close (ic-admin computes and applies; the PIN is asked each time) ─────────────
+
+export type ClosePreview = Omit<CloseResult, 'snapshot'>;
+export interface CloseRequestBody { plan_id: number; week: number; sorting_version: string; units: CurrentRow[]; weekly: [string, string][] }
+
+export const closePreview = (pin: string, req: CloseRequestBody) => admin<ClosePreview>(pin, { action: 'close_preview', ...req } as unknown as AdminAction);
+export const closeApply = (pin: string, req: CloseRequestBody, expect: string) => admin<{ ok: true; week: number; added: number; removed: number }>(pin, { action: 'close_apply', ...req, expect } as unknown as AdminAction);
+
+export interface WeekCloseRow { week: number; closed_at: string; summary: { lines?: string[]; warnings?: string[] } }
+export async function fetchCloses(planId: number): Promise<WeekCloseRow[]> {
+  const { data, error } = await supabase.from('ic_week_closes').select('week, closed_at, summary').eq('plan_id', planId).order('week');
+  if (error) throw new Error(error.message);
+  return data as WeekCloseRow[];
+}

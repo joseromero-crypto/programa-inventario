@@ -6,6 +6,7 @@ import { renderHubHome } from './pages/hubHome';
 import { renderFuentes } from './pages/fuentes';
 import { renderPlan } from './pages/plan';
 import { renderRuta } from './pages/ruta';
+import { renderSeguimiento } from './pages/seguimiento';
 
 const root = document.querySelector<HTMLDivElement>('#app');
 if (!root) throw new Error('#app not found');
@@ -21,5 +22,6 @@ startRouter((view: View) => {
     case 'fuentes': return void renderFuentes(root, view.hub);
     case 'plan': return void renderPlan(root, view.hub);
     case 'ruta': return void renderRuta(root, view.hub);
+    case 'seguimiento': return void renderSeguimiento(root, view.hub);
   }
 });

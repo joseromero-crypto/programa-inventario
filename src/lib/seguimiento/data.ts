@@ -1,0 +1,189 @@
+// Seguimiento data: the hub's plan, the current sorting's locations (SKU lists) and the cycle's
+// confirmations (ic_conf_for_plan: roles and coordinator names only, never e-mails), matched with
+// the shared, tested logic in supabase/functions/_shared/seguimiento.ts.
+// buildTracking is pure (tested); loadTracking does the reads.
+import { generate, normalize, rankHighRotation, tierSource, unitComparator } from '../../generator';
+import type { Unit } from '../../generator/types';
+import { cycleCoverage, matchVisits, neverConfirmed, type ConfRow, type Coverage, type MatchConfig, type VisitResult, type Who } from '../../../supabase/functions/_shared/seguimiento';
+import type { CurrentRow } from '../../../supabase/functions/_shared/close_admin';
+import { loadGeneratorInput, type LoadedInput, type RoleRow } from '../plan/inputs';
+import type { ViewPlan, ViewSlot, ViewUnit } from '../plan/model';
+import { fetchPlan, fetchPlanHeads } from '../plan/store';
+import { supabase } from '../supabase';
+import { addDays } from '../time';
+
+export interface Thresholds {
+  done_ratio: number;
+  late_window_days: number;
+  moved_threshold: number;
+  workdays: number[];
+}
+
+export interface ConfData {
+  last_event_ts: string | null;
+  last_local_date: string | null;
+  last_import_at: string | null;
+  who: [string, string | null][];
+  rows: ConfRow[];
+}
+
+export interface TrackedVisit {
+  slot: ViewSlot;
+  unit: ViewUnit;
+  result: VisitResult;
+}
+
+/** A location of the hub, with every planned visit of the cycle. */
+export interface TrackedUnit {
+  key: string;
+  kind: Unit['kind'];
+  group: string; // aisle code, or 'Congeladores' / 'Cuarto frío' / 'Sin identificar'
+  rank: number; // walking order
+  skus: Unit['skus'];
+  visits: TrackedVisit[];
+  inSorting: boolean;
+}
+
+export interface Tracking {
+  plan: ViewPlan;
+  roles: RoleRow[];
+  who: Who[];
+  today: string;
+  cycleEnd: string;
+  dataThrough: string | null;
+  lastEventTs: string | null;
+  lastImportAt: string | null;
+  visits: TrackedVisit[];
+  units: TrackedUnit[];
+  coverage: Coverage;
+  never: Map<string, string[]>;
+  thresholds: Thresholds;
+}
+
+export const GROUP_FREEZERS = 'Congeladores';
+export const GROUP_COLD = 'Cuarto frío';
+export const GROUP_UNIDENTIFIED = 'Sin identificar';
+
+function groupOf(u: Pick<Unit, 'kind' | 'aisle'>): string {
+  if (u.kind === 'freezer') return GROUP_FREEZERS;
+  if (u.kind === 'cold_room') return GROUP_COLD;
+  if (u.kind === 'unidentified') return GROUP_UNIDENTIFIED;
+  return u.aisle;
+}
+
+export function buildTracking(a: {
+  plan: ViewPlan;
+  roles: RoleRow[];
+  units: Unit[];
+  walkingOrder: string[];
+  conf: ConfData;
+  thresholds: Thresholds;
+  today: string;
+}): Tracking {
+  const { plan, conf, thresholds } = a;
+  const cycleEnd = addDays(plan.cycleStart, plan.cycleWeeks * 7 - 1);
+  const who: Who[] = conf.who.map(([role, name]) => ({ role, name }));
+  const unitSkus = new Map(a.units.map((u) => [u.key, u.skus.map((k) => k.sku).filter((s): s is string => s !== null)]));
+  const cfg: MatchConfig = { doneRatio: Number(thresholds.done_ratio), lateWindowDays: thresholds.late_window_days, workdays: thresholds.workdays, today: a.today, dataThrough: conf.last_local_date };
+
+  const pairs = plan.slots.flatMap((slot) => slot.units.map((unit, i) => ({ slot, unit, id: unit.id ?? `${slot.day}|${slot.role}|${slot.extra}|${i}` })));
+  const results = matchVisits(pairs.map((p) => ({ id: p.id, day: p.slot.day, week: p.slot.week, role: p.slot.role, unitKey: p.unit.unitKey, positiveEst: p.unit.positiveEst })), unitSkus, conf.rows, who, cfg);
+  const visits: TrackedVisit[] = pairs.map((p) => ({ slot: p.slot, unit: p.unit, result: results.get(p.id)! }));
+
+  const cmp = unitComparator(a.walkingOrder);
+  const ranked = [...a.units].sort(cmp);
+  const byKey = new Map<string, TrackedUnit>();
+  ranked.forEach((u, i) => byKey.set(u.key, { key: u.key, kind: u.kind, group: groupOf(u), rank: i, skus: u.skus, visits: [], inSorting: true }));
+  for (const v of visits) {
+    let t = byKey.get(v.unit.unitKey);
+    if (!t) {
+      // Planned, but no longer in the sorting.
+      const aisle = v.unit.unitKey.split('-')[0] ?? v.unit.unitKey;
+      t = { key: v.unit.unitKey, kind: v.unit.unitKind, group: groupOf({ kind: v.unit.unitKind, aisle }), rank: ranked.length + v.unit.walkRank, skus: [], visits: [], inSorting: false };
+      byKey.set(t.key, t);
+    }
+    t.visits.push(v);
+  }
+  for (const t of byKey.values()) t.visits.sort((x, y) => (x.slot.day < y.slot.day ? -1 : x.slot.day > y.slot.day ? 1 : 0));
+
+  const to = a.today < cycleEnd ? a.today : cycleEnd;
+  return {
+    plan,
+    roles: a.roles,
+    who,
+    today: a.today,
+    cycleEnd,
+    dataThrough: conf.last_local_date,
+    lastEventTs: conf.last_event_ts,
+    lastImportAt: conf.last_import_at,
+    visits,
+    units: [...byKey.values()].sort((x, y) => x.rank - y.rank),
+    coverage: cycleCoverage(unitSkus, conf.rows, plan.cycleStart, to),
+    never: neverConfirmed(unitSkus, conf.rows, plan.cycleStart, to),
+    thresholds,
+  };
+}
+
+/** Groups in walking order: aisles first, then freezers, cold room, unidentified. */
+export function groups(t: Tracking): { name: string; units: TrackedUnit[] }[] {
+  const order = new Map<string, number>();
+  const out = new Map<string, TrackedUnit[]>();
+  for (const u of t.units) {
+    if (!out.has(u.group)) {
+      out.set(u.group, []);
+      const special = [GROUP_COLD, GROUP_FREEZERS, GROUP_UNIDENTIFIED].indexOf(u.group);
+      order.set(u.group, special >= 0 ? 1e6 + special : u.rank);
+    }
+    out.get(u.group)!.push(u);
+  }
+  return [...out].sort((a, b) => order.get(a[0])! - order.get(b[0])!).map(([name, units]) => ({ name, units }));
+}
+
+// ───────────── reads ─────────────
+
+export async function fetchThresholds(hubSlug: string): Promise<Thresholds> {
+  const { data, error } = await supabase.from('ic_hub_config').select('done_ratio, late_window_days, moved_threshold, workdays').eq('hub_slug', hubSlug).single();
+  if (error) throw new Error(error.message);
+  return data as Thresholds;
+}
+
+export async function fetchConf(hubSlug: string, from: string, to: string): Promise<ConfData> {
+  const { data, error } = await supabase.rpc('ic_conf_for_plan', { p_hub: hubSlug, p_from: from, p_to: to });
+  if (error) throw new Error(error.message);
+  return data as ConfData;
+}
+
+/** The plan Seguimiento follows: the active one, else the saved draft (shown as such). */
+export async function fetchTrackedPlan(hubSlug: string): Promise<ViewPlan | null> {
+  const heads = await fetchPlanHeads(hubSlug);
+  const head = heads.active ?? heads.draft;
+  return head ? fetchPlan(head) : null;
+}
+
+/** Current sorting locations (normalize, the same code the generator uses). */
+export function currentUnits(loaded: LoadedInput): Unit[] {
+  const { input } = loaded;
+  const tiers = tierSource(input.hub, input.tierRows);
+  return normalize({ rules: input.rules, sorting: input.sorting, products: input.products, tiers, stock: input.stock, sizingBasis: input.hub.sizingBasis, walkingOrder: input.hub.walkingOrder }).units;
+}
+
+/** What the weekly close needs from the browser: the current locations and layer-4 candidates. */
+export function closeInputs(loaded: LoadedInput): { sortingVersion: string; units: CurrentRow[]; weekly: [string, string][] } {
+  const fresh = generate(loaded.input);
+  const ranked = [...fresh.units].sort(unitComparator(loaded.input.hub.walkingOrder));
+  const rank = new Map(ranked.map((u, i) => [u.key, i]));
+  const onRoute = new Set(fresh.slots.flatMap((s) => s.items.filter((i) => i.layer === 'tier0').map((i) => i.unitKey)));
+  const candidates = fresh.units.filter((u) => (u.kind === 'shelf' || u.kind === 'aisle_only') && !onRoute.has(u.key));
+  const r2 = (n: number) => Math.round(n * 100) / 100;
+  return {
+    sortingVersion: loaded.sortingVersion ?? '',
+    units: fresh.units.map((u): CurrentRow => [u.key, u.kind, u.skus.map((k) => k.sku).filter((s): s is string => s !== null), r2(u.load), u.count, r2(u.looseCount), r2(u.positiveEst), rank.get(u.key)!]),
+    weekly: rankHighRotation(candidates, loaded.input.hub.sizingBasis),
+  };
+}
+
+export async function loadTracking(hubSlug: string, plan: ViewPlan, roles: RoleRow[], today: string): Promise<Tracking> {
+  const cycleEnd = addDays(plan.cycleStart, plan.cycleWeeks * 7 - 1);
+  const [loaded, conf, thresholds] = await Promise.all([loadGeneratorInput(hubSlug), fetchConf(hubSlug, plan.cycleStart, cycleEnd), fetchThresholds(hubSlug)]);
+  return buildTracking({ plan, roles, units: currentUnits(loaded), walkingOrder: loaded.input.hub.walkingOrder, conf, thresholds, today });
+}

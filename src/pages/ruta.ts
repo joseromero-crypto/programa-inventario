@@ -5,7 +5,7 @@ import { syncServerNow } from '../lib/sources/clock';
 import { fetchHubConfig, type RoleRow } from '../lib/plan/inputs';
 import { byWalk, slotTotals, unitTags, type ViewPlan, type ViewSlot } from '../lib/plan/model';
 import { fetchActivePlanHead, fetchPlan } from '../lib/plan/store';
-import { formatDay } from '../lib/time';
+import { LABEL_MODE, dayInWeek, dayTitle } from '../lib/dayLabel';
 import type { HubRef } from '../router';
 import { errorBox, esc, fmtInt, header, icons } from '../ui';
 
@@ -56,9 +56,21 @@ function pickRole(st: State): void {
 
 const label = (st: State, k: RoleKey) => st.roles.find((r) => r.role_key === k)?.label ?? k;
 
-function dayLabel(st: State, d: string): string {
-  if (d === st.today) return `Hoy, ${formatDay(d)}`;
-  return formatDay(d).replace(/^./, (c) => c.toUpperCase());
+const dayLabel = (st: State, d: string): string => dayTitle(d, st.plan, st.today);
+
+/** Until launch the day is picked by week + weekday chips; at launch, by the calendar date box. */
+function dayPicker(st: State): string {
+  if (LABEL_MODE === 'fecha') {
+    return `<label class="c-field ic-date"><span class="c-label">Fecha</span>
+      <input class="c-input c-input--sm" type="date" value="${st.day}" min="${st.days[0] ?? ''}" max="${st.days[st.days.length - 1] ?? ''}"></label>`;
+  }
+  const weekOf = (d: string) => st.plan.slots.find((s) => s.day === d)?.week ?? 0;
+  const weeks = [...new Set(st.days.map(weekOf))].sort((a, b) => a - b);
+  const w = weekOf(st.day);
+  const days = st.days.filter((d) => weekOf(d) === w);
+  return `
+    <div class="c-chips" aria-label="Semana">${weeks.map((x) => `<button class="c-chip${x === w ? ' is-active' : ''}" data-week="${x}">Semana ${x}</button>`).join('')}</div>
+    <div class="c-chips" aria-label="Día">${days.map((d) => `<button class="c-chip${d === st.day ? ' is-active' : ''}" data-day="${d}">${esc(dayInWeek(d))}${d === st.today ? ' · hoy' : ''}</button>`).join('')}</div>`;
 }
 
 function paint(box: HTMLElement, st: State): void {
@@ -71,11 +83,10 @@ function paint(box: HTMLElement, st: State): void {
   box.innerHTML = `
     <div class="ic-daynav">
       <button class="c-icon-btn c-icon-btn--sm" data-step="-1" aria-label="Día anterior" ${i <= 0 ? 'disabled' : ''}>${icons.back}</button>
-      <div class="ic-daynav-label"><b>${esc(dayLabel(st, st.day))}</b><span class="ic-muted ic-small">${week ? `Semana ${week} del ciclo ${st.plan.cycleNo ?? ''}` : 'Fuera del plan activo'}</span></div>
+      <div class="ic-daynav-label"><b>${esc(dayLabel(st, st.day))}</b><span class="ic-muted ic-small">${week ? `Ciclo ${st.plan.cycleNo ?? ''}` : 'Fuera del plan activo'}</span></div>
       <button class="c-icon-btn c-icon-btn--sm" data-step="1" aria-label="Día siguiente" ${!inPlan || i >= st.days.length - 1 ? 'disabled' : ''}>${icons.chevron.replace('class="c-chev"', '')}</button>
     </div>
-    <label class="c-field ic-date"><span class="c-label">Fecha</span>
-      <input class="c-input c-input--sm" type="date" value="${st.day}" min="${st.days[0] ?? ''}" max="${st.days[st.days.length - 1] ?? ''}"></label>
+    ${dayPicker(st)}
     ${keys.length ? `<div class="c-chips" role="tablist" aria-label="Rol">${keys.map((k) => `<button class="c-chip${k === st.role ? ' is-active' : ''}" data-role="${k}">${esc(label(st, k))}</button>`).join('')}</div>` : ''}
     ${slots.length ? route(st, slots) : `<div class="c-empty">${inPlan ? 'Nadie tiene ubicaciones este día.' : 'El plan activo no cubre esta fecha.'}</div>`}`;
 
@@ -83,10 +94,18 @@ function paint(box: HTMLElement, st: State): void {
     const d = st.days[st.days.indexOf(st.day) + Number(b.dataset.step)];
     if (d) go(box, st, d);
   }));
-  box.querySelector<HTMLInputElement>('input[type="date"]')!.addEventListener('change', (e) => {
+  box.querySelector<HTMLInputElement>('input[type="date"]')?.addEventListener('change', (e) => {
     const v = (e.target as HTMLInputElement).value;
     if (v) go(box, st, v);
   });
+  box.querySelectorAll<HTMLButtonElement>('[data-week]').forEach((b) => b.addEventListener('click', () => {
+    const w = Number(b.dataset.week);
+    const wd = st.days.filter((d) => st.plan.slots.find((s) => s.day === d)?.week === w);
+    const sameWeekday = wd.find((d) => new Date(`${d}T12:00:00Z`).getUTCDay() === new Date(`${st.day}T12:00:00Z`).getUTCDay());
+    const d = sameWeekday ?? wd[0];
+    if (d) go(box, st, d);
+  }));
+  box.querySelectorAll<HTMLButtonElement>('[data-day]').forEach((b) => b.addEventListener('click', () => go(box, st, b.dataset.day!)));
   box.querySelectorAll<HTMLButtonElement>('[data-role]').forEach((b) => b.addEventListener('click', () => {
     st.role = b.dataset.role as RoleKey;
     paint(box, st);
