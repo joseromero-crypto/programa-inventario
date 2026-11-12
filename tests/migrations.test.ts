@@ -193,3 +193,73 @@ describe('migration 0008 on PGlite', () => {
     expect(Number((await one<{ n: string }>(`select count(*) n from public.ic_plans where hub_slug = 'mh-contry' and status = 'active'`)).n)).toBe(1);
   });
 });
+
+// ───────────── 0009: Seguimiento reads and the weekly close ─────────────
+describe('migration 0009 on PGlite', () => {
+  it('ic_conf_for_plan returns roles and coordinator names, never e-mails, and anon may call it', async () => {
+    const d = await plusDays(-1);
+    await db.query(`
+      insert into public.ic_conf_events (hub_slug, sku, login, role_key, local_date, event_ts, src_key) values
+        ('mh-avicola', 'AAA111', 'aux.inventario.avi', 'aux_inv', $1::date, ($1::date + time '15:30') at time zone 'America/Monterrey', 'c1'),
+        ('mh-avicola', 'BBB222', 'jesus.zamora@calii.com', 'extra', $1::date, ($1::date + time '16:05') at time zone 'America/Monterrey', 'c2')`, [d]);
+    const { r } = await one<{ r: { who: [string, string | null][]; rows: unknown[][]; last_local_date: string } }>(`select public.ic_conf_for_plan('mh-avicola', $1::date - 3, $1::date + 3) r`, [d]);
+    expect(r.who).toEqual([['aux_inv', null], ['extra', 'Jesus Zamora']]);
+    expect(r.rows).toEqual([['AAA111', d, 0, '15:30'], ['BBB222', d, 1, '16:05']]);
+    expect(r.last_local_date).toBe(d);
+    expect(JSON.stringify(r)).not.toMatch(/@|aux\.inventario/);
+    await expect(db.query(`select public.ic_conf_for_plan('mh-avicola', '2026-01-01', '2026-06-01')`)).rejects.toThrow(/IC_RANGE/);
+    const { ok } = await one<{ ok: boolean }>(`select has_function_privilege('anon', 'public.ic_conf_for_plan(text, date, date)', 'execute')
+      and not has_function_privilege('anon', 'public.ic_week_close_apply(jsonb, text)', 'execute')
+      and not has_function_privilege('anon', 'public.ic_close_context(bigint)', 'execute')
+      and not has_table_privilege('anon', 'public.ic_unit_snapshots', 'select') ok`);
+    expect(ok).toBe(true);
+  });
+
+  it('applies a close only to weeks that have not started, logs it and keeps the snapshot', async () => {
+    const past = await plusDays(-2);
+    const future = await plusDays(5);
+    const start = (await one<{ d: string }>(`select (date_trunc('week', $1::date)::date)::text d`, [past])).d;
+    const item = (unit_key: string) => ({ unit_key, unit_kind: 'shelf', layer: 'rotation', load: 10, sku_count: 10, loose_count: 0, positive_est: 10, walk_rank: 1 });
+    const p = {
+      hub_slug: 'mh-san-nicolas', cycle_start: start, cycle_weeks: 4, rotation_mode: 'physical', generator_version: 'v1.0.0', params: {}, report: {},
+      slots: [
+        { week: 1, global_week: 1, day: past, role: 'aux_inv', capacity: 50, extra: false, notes: [], items: [item('A-1'), item('A-2')] },
+        { week: 2, global_week: 2, day: future, role: 'aux_inv', capacity: 50, extra: false, notes: [], items: [item('A-3')] },
+      ],
+    };
+    const { plan_id } = (await one<{ r: { plan_id: number } }>(`select public.ic_plan_save_draft($1::jsonb, 'test') r`, [JSON.stringify(p)])).r;
+    const apply = (x: Record<string, unknown>) => db.query(`select public.ic_week_close_apply($1::jsonb, 'test') r`, [JSON.stringify({ plan_id, week: 1, sorting_version: 'v2', fingerprint: 'abcd1234', summary: { lines: ['ok'] }, ...x })]);
+    await expect(apply({})).rejects.toThrow(/IC_NOT_ACTIVE/);
+    await db.query(`select public.ic_plan_activate($1, 'test')`, [plan_id]);
+
+    const ctx = (await one<{ r: { plan: { status: string }; slots: { id: number; week: number; units: unknown[][] }[]; closed_weeks: number[]; baseline: unknown } }>(`select public.ic_close_context($1) r`, [plan_id])).r;
+    expect(ctx.plan.status).toBe('active');
+    expect(ctx.slots.map((s) => [s.week, s.units.length])).toEqual([[1, 2], [2, 1]]);
+    expect(ctx.baseline).toBeNull();
+    const pastSlot = ctx.slots[0]!.id;
+    const futureSlot = ctx.slots[1]!.id;
+    const pastUnit = ctx.slots[0]!.units[0]![0];
+    const futureUnit = ctx.slots[1]!.units[0]![0];
+    const add = (slot_id: number) => ({ slot_id, unit_key: 'A-2', unit_kind: 'shelf', layer: 'rotation', load: 10, sku_count: 10, loose_count: 0, positive_est: 10, walk_rank: 2, origin: 'rescheduled' });
+
+    await expect(apply({ add: [add(pastSlot)] })).rejects.toThrow(/IC_LOCKED/);
+    await expect(apply({ remove: [{ slot_unit_id: pastUnit }] })).rejects.toThrow(/IC_LOCKED/);
+    expect(Number((await one<{ n: string }>(`select count(*) n from public.ic_slot_units where plan_id = $1`, [plan_id])).n)).toBe(3); // nothing written
+
+    const r = (await one<{ r: { added: number; removed: number } }>(`select public.ic_week_close_apply($1::jsonb, 'test') r`, [JSON.stringify({
+      plan_id, week: 1, sorting_version: 'v2', fingerprint: 'abcd1234', summary: { lines: ['ok'] },
+      add: [add(futureSlot)], remove: [{ slot_unit_id: futureUnit }],
+      unit_states: [{ unit_key: 'A-1', skus_at_close: 10, skus_confirmed: 9, skus_pending: 1, moved_in_after_visit: 0 }],
+      snapshot: { 'A-1': ['AAA111'], 'A-2': [] },
+    })])).r;
+    expect(r).toMatchObject({ added: 1, removed: 1 });
+    const future2 = (await db.query<{ unit_key: string; origin: string }>(`select unit_key, origin from public.ic_slot_units where slot_id = $1`, [futureSlot])).rows;
+    expect(future2).toEqual([{ unit_key: 'A-2', origin: 'rescheduled' }]);
+    expect(Number((await one<{ n: string }>(`select count(*) n from public.ic_slot_units where slot_id = $1`, [pastSlot])).n)).toBe(2); // past week untouched
+    expect((await one<{ r: { closed_weeks: number[]; baseline: Record<string, string[]> } }>(`select public.ic_close_context($1) r`, [plan_id])).r).toMatchObject({ closed_weeks: [1], baseline: { 'A-1': ['AAA111'], 'A-2': [] } });
+    expect((await one<{ action: string }>(`select action from public.ic_plan_log where plan_id = $1 order by id desc limit 1`, [plan_id])).action).toBe('week_close');
+    expect((await one<{ skus_confirmed: number }>(`select skus_confirmed from public.ic_unit_week_state where plan_id = $1 and week = 1`, [plan_id])).skus_confirmed).toBe(9);
+    await expect(apply({})).rejects.toThrow(/IC_WEEK_CLOSED/);
+    await expect(db.query(`select public.ic_week_close_apply($1::jsonb, 'test')`, [JSON.stringify({ plan_id, week: 2, summary: {} })])).rejects.toThrow(/IC_WEEK_NOT_OVER/);
+  });
+});

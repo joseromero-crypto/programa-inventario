@@ -206,6 +206,13 @@ const SQL_ERRORS: Record<string, [number, string]> = {
   IC_NO_SLOT: [409, 'Ese rol no trabaja ese día en el plan.'],
   IC_SAME_SLOT: [400, 'La ubicación ya está en ese día y rol.'],
   IC_EMPTY_PLAN: [409, 'El borrador está vacío.'],
+  IC_NOT_ACTIVE: [409, 'Solo se cierra una semana del plan activo.'],
+  IC_WEEK_CLOSED: [409, 'Esa semana ya está cerrada.'],
+  IC_PREV_OPEN: [409, 'Primero cierra la semana anterior.'],
+  IC_NO_WEEK: [400, 'El plan no tiene esa semana.'],
+  IC_WEEK_NOT_OVER: [409, 'La semana todavía no termina.'],
+  IC_LOCKED: [409, 'El cierre intentó cambiar una semana que ya empezó. No se guardó nada; prepara el cierre de nuevo.'],
+  IC_RANGE: [400, 'Rango de fechas inválido.'],
 };
 
 /** Maps a Postgres error message from the plan functions to an HTTP status and a Spanish message. */

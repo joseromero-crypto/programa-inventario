@@ -1,0 +1,205 @@
+// Seguimiento: match confirmations to the plan's location visits (spec 6 "Matching", 7.4).
+// Pure (no I/O), Deno-safe (no imports outside _shared), Vitest-tested. Used by the browser
+// (Seguimiento screens) and by ic-admin (weekly close).
+//
+// A visit = one location on one day for one role. Its status:
+//   done     the assigned role confirmed ≥ target SKUs of the location by the visit day
+//            (counting from the Monday of that week, so doing it early counts)
+//   late     the assigned role reached the target within late_window_days hub workdays after
+//   other    others (another role or a coordinator, "extra") got the location to the target and did at
+//            least as much as the assigned role (when the assigned role did most, it's done/late)
+//   overdue  not done, and the data covers the whole late window: shown as "Tarde · sin confirmar"
+//   pending  not done yet, or the data doesn't reach that day yet (awaitingData)
+// target = ceil(done_ratio × SKUs expected with stock), capped at the SKUs on the location now.
+// "Late" is never judged on a day the data doesn't cover: freshness = the latest confirmation date.
+
+export type VisitStatus = 'done' | 'late' | 'other' | 'overdue' | 'pending';
+
+export interface Visit {
+  id: string | number;
+  day: string; // 'YYYY-MM-DD'
+  week: number;
+  role: string;
+  unitKey: string;
+  positiveEst: number;
+}
+
+/** A person as the app may show them: a role, plus a name only for coordinators (role 'extra'). */
+export interface Who {
+  role: string;
+  name: string | null;
+}
+
+/** One confirmation: [sku, local date, index into the who list, 'HH:MM' Monterrey]. */
+export type ConfRow = [string, string, number, string];
+
+export interface MatchConfig {
+  doneRatio: number;
+  lateWindowDays: number;
+  workdays: number[]; // 1 = Mon .. 7 = Sun
+  today: string;
+  /** Local date of the hub's latest confirmation the app has; null = none. */
+  dataThrough: string | null;
+}
+
+export interface Person {
+  who: number;
+  skus: number; // distinct SKUs of the location they confirmed in the window
+  lastDay: string;
+  lastTime: string;
+}
+
+export interface VisitResult {
+  id: string | number;
+  status: VisitStatus;
+  target: number;
+  skus: number; // SKUs on the location now (current sorting)
+  byRole: number; // distinct SKUs the assigned role confirmed in the whole window
+  byAnyone: number;
+  doneOn: string | null; // day the target was reached
+  awaitingData: boolean; // the data doesn't reach the visit day yet
+  removed: boolean; // the location has no SKUs in the current sorting
+  people: Person[];
+}
+
+// ───────────── dates (local copies: _shared can't import src/lib/time) ─────────────
+
+const anchor = (ymd: string) => Date.parse(`${ymd}T12:00:00Z`);
+export const addDays = (ymd: string, n: number): string => new Date(anchor(ymd) + n * 86_400_000).toISOString().slice(0, 10);
+export const isoDow = (ymd: string): number => {
+  const d = new Date(anchor(ymd)).getUTCDay();
+  return d === 0 ? 7 : d;
+};
+export const mondayOf = (ymd: string): string => addDays(ymd, 1 - isoDow(ymd));
+
+/** The date n hub workdays after day (n = 0 → day itself). */
+export function addWorkdays(day: string, n: number, workdays: number[]): string {
+  if (n <= 0 || workdays.length === 0) return day;
+  let d = day;
+  for (let left = n; left > 0; ) {
+    d = addDays(d, 1);
+    if (workdays.includes(isoDow(d))) left--;
+  }
+  return d;
+}
+
+export function targetFor(positiveEst: number, skus: number, doneRatio: number): number {
+  const est = Math.round(positiveEst);
+  const base = est > 0 ? Math.min(est, skus) : skus;
+  return Math.max(1, Math.ceil(doneRatio * base - 1e-9));
+}
+
+// ───────────── index ─────────────
+
+/** Confirmations grouped by SKU, sorted by day then time. */
+export function indexBySku(rows: ConfRow[]): Map<string, ConfRow[]> {
+  const m = new Map<string, ConfRow[]>();
+  for (const r of rows) (m.get(r[0]) ?? m.set(r[0], []).get(r[0])!).push(r);
+  for (const list of m.values()) list.sort((a, b) => (a[1] < b[1] ? -1 : a[1] > b[1] ? 1 : a[3] < b[3] ? -1 : a[3] > b[3] ? 1 : 0));
+  return m;
+}
+
+const nth = (dates: string[], n: number): string | null => {
+  if (n <= 0 || dates.length < n) return null;
+  return [...dates].sort()[n - 1]!;
+};
+
+// ───────────── matching ─────────────
+
+export function matchVisit(v: Visit, unitSkus: string[] | undefined, bySku: Map<string, ConfRow[]>, who: Who[], cfg: MatchConfig): VisitResult {
+  const skus = unitSkus ?? [];
+  const from = mondayOf(v.day);
+  const lateEnd = addWorkdays(v.day, cfg.lateWindowDays, cfg.workdays);
+  const target = targetFor(v.positiveEst, skus.length, cfg.doneRatio);
+
+  const roleFirst: string[] = []; // first day the assigned role confirmed each SKU
+  const anyFirst: string[] = [];
+  const people = new Map<number, Person>();
+  let others = 0; // SKUs confirmed by someone other than the assigned role
+  for (const sku of skus) {
+    let r: string | null = null;
+    let a: string | null = null;
+    let o = false; // someone other than the assigned role confirmed it
+    const seen = new Set<number>();
+    for (const row of bySku.get(sku) ?? []) {
+      const [, day, w, hm] = row;
+      if (day < from || day > lateEnd) continue;
+      if (a === null) a = day;
+      if (who[w]?.role === v.role) {
+        if (r === null) r = day;
+      } else o = true;
+      const p = people.get(w) ?? people.set(w, { who: w, skus: 0, lastDay: day, lastTime: hm }).get(w)!;
+      if (!seen.has(w)) {
+        p.skus++;
+        seen.add(w);
+      }
+      if (day > p.lastDay || (day === p.lastDay && hm > p.lastTime)) {
+        p.lastDay = day;
+        p.lastTime = hm;
+      }
+    }
+    if (r) roleFirst.push(r);
+    if (o) others++;
+    if (a) anyFirst.push(a);
+  }
+
+  const onTime = roleFirst.filter((d) => d <= v.day).length;
+  const base: Omit<VisitResult, 'status' | 'doneOn' | 'awaitingData'> = {
+    id: v.id,
+    target,
+    skus: skus.length,
+    byRole: roleFirst.length,
+    byAnyone: anyFirst.length,
+    removed: skus.length === 0,
+    people: [...people.values()].sort((x, y) => y.skus - x.skus || x.who - y.who),
+  };
+  if (skus.length > 0 && onTime >= target) return { ...base, status: 'done', doneOn: nth(roleFirst, target), awaitingData: false };
+  if (skus.length > 0 && roleFirst.length >= target) return { ...base, status: 'late', doneOn: nth(roleFirst, target), awaitingData: false };
+  if (skus.length > 0 && anyFirst.length >= target) {
+    // Reached together: it's the other role's when they did at least as much as the assigned role.
+    const doneOn = nth(anyFirst, target)!;
+    if (others >= roleFirst.length) return { ...base, status: 'other', doneOn, awaitingData: false };
+    return { ...base, status: doneOn <= v.day ? 'done' : 'late', doneOn, awaitingData: false };
+  }
+  const covered = cfg.dataThrough !== null && lateEnd <= cfg.dataThrough && lateEnd < cfg.today;
+  if (covered && skus.length > 0) return { ...base, status: 'overdue', doneOn: null, awaitingData: false };
+  const awaitingData = v.day <= cfg.today && (cfg.dataThrough === null || cfg.dataThrough < v.day);
+  return { ...base, status: 'pending', doneOn: null, awaitingData };
+}
+
+export function matchVisits(visits: Visit[], unitSkus: Map<string, string[]>, rows: ConfRow[], who: Who[], cfg: MatchConfig): Map<string | number, VisitResult> {
+  const bySku = indexBySku(rows);
+  return new Map(visits.map((v) => [v.id, matchVisit(v, unitSkus.get(v.unitKey), bySku, who, cfg)]));
+}
+
+/** A visit counts as visited (done, late or by someone else). */
+export const isVisited = (s: VisitStatus) => s === 'done' || s === 'late' || s === 'other';
+
+// ───────────── cycle numbers ─────────────
+
+export interface Coverage {
+  records: number; // confirmation rows in the cycle so far
+  confirmed: number; // distinct SKUs confirmed by anyone (extra included)
+  inSorting: number; // SKUs in the current sorting's locations
+  confirmedInSorting: number;
+}
+
+export function cycleCoverage(unitSkus: Map<string, string[]>, rows: ConfRow[], from: string, to: string): Coverage {
+  const inCycle = rows.filter((r) => r[1] >= from && r[1] <= to);
+  const confirmed = new Set(inCycle.map((r) => r[0]));
+  const all = new Set([...unitSkus.values()].flat());
+  let hit = 0;
+  for (const s of all) if (confirmed.has(s)) hit++;
+  return { records: inCycle.length, confirmed: confirmed.size, inSorting: all.size, confirmedInSorting: hit };
+}
+
+/** SKUs of each location not confirmed by anyone in [from, to]. Locations with none left are omitted. */
+export function neverConfirmed(unitSkus: Map<string, string[]>, rows: ConfRow[], from: string, to: string): Map<string, string[]> {
+  const confirmed = new Set(rows.filter((r) => r[1] >= from && r[1] <= to).map((r) => r[0]));
+  const out = new Map<string, string[]>();
+  for (const [key, skus] of unitSkus) {
+    const left = skus.filter((s) => !confirmed.has(s));
+    if (left.length) out.set(key, left);
+  }
+  return out;
+}

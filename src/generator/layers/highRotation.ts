@@ -90,3 +90,26 @@ export function coveragePhrase(coverage: TierCoverage[]): string {
   if (partial) parts.push(partial);
   return parts.length ? `alcanza ${parts.join(' + ')}` : 'no alcanza ningún tier';
 }
+
+/**
+ * Layer-4 candidates in the order selectHighRotation would take them, without a budget:
+ * [unit key, tier] for each shelf, best tier first, densest shelf first. Used by the weekly close
+ * to refresh the following week with the latest tiers.
+ */
+export function rankHighRotation(candidates: Unit[], basis: SizingBasis): [string, string][] {
+  const pos = new Map(candidates.map((u, i) => [u.key, i]));
+  const tiers = [...new Set(candidates.flatMap((u) => u.skus.map(tierOf)).filter((t): t is string => t !== null))].sort(compareTiers);
+  const out: [string, string][] = [];
+  const taken = new Set<string>();
+  for (const tier of tiers) {
+    const score = (u: Unit) => u.skus.reduce((s, k) => s + (tierOf(k) === tier ? (basis === 'catalog' ? 1 : k.positive) : 0), 0);
+    candidates
+      .filter((u) => (u.kind === 'shelf' || u.kind === 'aisle_only') && !taken.has(u.key) && score(u) > 0)
+      .sort((a, b) => score(b) - score(a) || pos.get(a.key)! - pos.get(b.key)!)
+      .forEach((u) => {
+        taken.add(u.key);
+        out.push([u.key, tier]);
+      });
+  }
+  return out;
+}
