@@ -3,18 +3,93 @@
 Newest first. Spec: `docs/inventarioConf-v1-plan.md` (hub-rules `docs/inventarioConf-hub-rules.md` wins where they differ).
 Generator details: `src/generator/README.md`.
 
-## Where things stand (2026-11-11, end of phase 2)
-- **Done:** phase 0, phase 1 (generator) and phase 2 (Plan and Ruta del día screens). Migrations 0001–0008 are applied
-  on Supabase `armado-ch`; `ic-admin` is deployed with the plan actions.
-- **Contry:** a draft plan is saved (plan id 2, cycle 1, 4 weeks from Mon Nov 9, 208 location visits). **Nothing is
-  active yet:** Jose activates it in Plan › Activar with the admin PIN. Until then Ruta del día says "no tiene un plan
-  activo".
-- **Not built:** Seguimiento, the weekly close, Configuración hub.
-- **Pushed** by Jose on 2026-11-12: Plan and Ruta del día are on the live site.
-- **Week labels (Jose, 2026-11-12):** until launch, screens name weeks "Semana 1–4" plus the weekday, not calendar
-  dates. Calendar dates come in at launch. See the phase 3 brief.
-- `npm test`: 107 passing. `npm run build`: green.
-- **Local preview:** `.claude/launch.json` → `dev` on port 5180 (moves to 5181 when 5180 is taken).
+## Where things stand (2026-11-12, end of phase 3)
+- **Done:** phases 0–3. Phase 3 = week labels, Seguimiento, weekly close. Migrations 0001–0009 are applied on
+  Supabase `armado-ch`; `ic-admin` is deployed with the close actions.
+- **Contry:** still a draft plan (id 2, cycle 1, 4 weeks from Mon Nov 9). **Nothing is active.** Jose activates it in
+  Plan › Activar with the admin PIN. Until then Ruta del día says "no tiene un plan activo", Seguimiento follows the
+  draft and says so, and the close can only be previewed.
+- **Confirmations:** data now reaches **Tue Nov 10, 20:51** (814 rows since Nov 9). The Nov 6 gap is closed.
+- **Not built:** Configuración hub; "reprogramar pendientes" as its own button (the close does it weekly).
+- **Not pushed:** phase 3 commits are local. Jose pushes from GitHub Desktop.
+- `npm test`: 129 passing. `npm run build`: green.
+- **Local preview:** `.claude/launch.json` → `dev` on port 5180.
+
+## 2026-11-12 — phase 3: week labels, Seguimiento, weekly close (migration 0009)
+- **Week labels** (`src/lib/dayLabel.ts`): every screen names days through this file. `LABEL_MODE = 'semana'` shows
+  "Semana 2 · martes" (today: "Hoy · Semana 1 · jueves"). Plan columns say "martes…", and the move dialog says
+  "Semana 3 · viernes". Ruta's date box became week chips + day chips. Dates outside the cycle show the real date:
+  "vie 6 nov · antes de la Semana 1" (Jose's choice). Data and the database keep real dates.
+  **At launch:** set `LABEL_MODE = 'fecha'`. Nothing else changes (Ruta gets its date box back).
+- **Matching** (`supabase/functions/_shared/seguimiento.ts`, pure, used by the browser and by ic-admin). A visit =
+  one location, one day, one role. Location SKUs come from the **current** sorting (normalize).
+  - target = ceil(`done_ratio` × SKUs expected with stock, from the plan), capped at the SKUs on the location now.
+  - **Hecha:** the assigned role reached the target by the visit day. Confirmations count from that week's Monday,
+    so doing it early counts.
+  - **Tarde · hecha:** reached within `late_window_days` **hub workdays** after the visit day.
+  - **Hecha por otro rol / por coordinador:** together they reached it and the others did at least as much as the
+    assigned role. When the role did most of it, a bit of help still counts as the role's.
+  - **Tarde · sin confirmar:** not done, and the data covers the whole late window (up to the latest confirmation
+    date, and before today).
+  - **Pendiente:** anything else. "sin datos aún" when the data doesn't reach that day. **Late is never judged on a
+    day the data doesn't cover.**
+- **Reads without e-mails:** `ic_conf_for_plan(hub, from, to)` (anon, security definer, ≤ 70 days). It returns
+  `[sku, date, who, HH:MM]` rows and a `who` list of `[role, name]`. The name exists only for coordinators ("extra"),
+  built from the login's local part (`daniel.cuellar` → "Daniel Cuellar"); the login never leaves the database.
+  Contry, one month: 9,942 rows, 378 KB, 0.15 s.
+- **Seguimiento screen** (`src/pages/seguimiento.ts`, data in `src/lib/seguimiento/data.ts`), phone-first:
+  - Top: **"Confirmaciones hasta"** (date/time of the latest confirmation, "Desactualizado" after 2 workdays) and why
+    data lags (manual Drive upload, then the 23:00 bridge).
+  - Teal summary: cycle coverage (distinct SKUs by anyone, coordinators included, vs the current sorting), total
+    confirmations, and counts of hechas / tarde / otro rol / pendientes up to today.
+  - **Por estante:** every location of the hub grouped by aisle (then cold room, freezers, sin identificar) in
+    walking order. Tap an aisle to open it. Each location shows each visit (week + day, role, status, target,
+    confirmed) and who confirmed it and when. Filter "Solo pendientes y tarde".
+  - **Por día:** week chips + day chips. Each person shows their locations with status and "N de M SKUs confirmados".
+  - **Pendientes:** per role, tarde / pendientes / esperando datos / programadas más adelante, plus SKUs never
+    confirmed this cycle by location, with product names.
+  - **Floor map later:** `groups()` in `data.ts` (aisle → locations in walking order, with visits) is the data a map
+    would draw. Nothing else needs to change.
+  - With no active plan it follows the saved draft and says "Plan en borrador (sin activar)".
+- **Weekly close** (spec 5.2): logic in `supabase/functions/_shared/week_close.ts`, request/mapping in
+  `close_admin.ts`, both Vitest-tested. Plan › "Cierre semanal" › "Preparar cierre de la Semana N":
+  1. The browser reads the current sorting, Masterview and tiers. It sends the locations (SKU lists) and the layer-4
+     candidates ranked with the latest tiers (`rankHighRotation`).
+  2. ic-admin (PIN) reads the plan (`ic_close_context`) and the confirmations, computes the close and returns the
+     summary and every change. **Nothing is written.**
+  3. "Aplicar cierre" (PIN again). ic-admin recomputes and writes only if the result has the same fingerprint as the
+     preview; otherwise it asks to prepare again. `ic_week_close_apply` re-checks every lock: active plan only, weeks
+     in order, the week is over, and changes only in weeks after both the closed week and the current week, on days
+     after today. It logs `week_close` to `ic_plan_log` and writes `ic_week_closes` (summary),
+     `ic_unit_week_state` and the sorting snapshot.
+  - **Missed** locations → rescheduled ("reprogramada") **for the same role**: the first coming week with room,
+    else the role's emptiest coming day (over capacity, listed in the preview). They are not duplicated when the
+    location already has a coming visit. Pending "sin identificar" are reported, not rescheduled.
+  - **Moved SKUs:** SKUs on a visited location that weren't there at the last snapshot and haven't been confirmed
+    since the visit. ≥ `moved_threshold` (20) → "revisita" in the slot with most room. Fewer → "movimientos menores
+    ignorados". The first close of a plan has no snapshot, so it only takes one (warning shown).
+  - **New** locations → the coming week with most room. **Removed** ones → dropped from coming weeks. New codes
+    without a rule aren't scheduled.
+  - **Layer 4** of the following week only: its tier_weekly shelves are replaced by the latest ranking, within the
+    spare capacity left (aux_inv first, then leads), never jumping a tier while one is incomplete.
+- **Migration 0009:** `ic_unit_snapshots` (service role only), origins `revisit` / `rescheduled`,
+  `ic_conf_for_plan`, `ic_close_context`, `ic_week_close_apply`. Tested on PGlite (locks, log, snapshot, no e-mails,
+  anon can't call the close).
+- **Migration history:** another app (Armado CH, `picks.area`) applied `20261112192942_carnes_area` to the shared
+  project today. `db push` refused to run until our folder knew that version, so
+  `supabase/migrations/20261112192942_carnes_area.sql` is a **comment-only placeholder** (runs `select 1`).
+  0009 was pushed with `npx supabase db push --remote --include-all`. Each time another app adds a migration, add
+  the same kind of placeholder; never `migration repair` the other app's rows.
+- **How it was checked:** real Contry data in the browser (desktop and phone): Seguimiento's three views, Plan with
+  week labels, and the close section. Ruta was screenshotted with the draft shown as if active (a local change,
+  reverted). The close preview ran through the deployed ic-admin with the real PIN from the shell:
+  - inputs 1.2 s, server 0.5 s;
+  - correctly refused to apply (draft, Semana 1 not over);
+  - would have rescheduled 20 of 32 missed locations, skipped 12 that already come back, and dropped layer 4 for
+    Semana 2 (0 shelves, was 4) because rescheduling uses the spare;
+  - listed 19 days pushed over capacity.
+
+  That preview is hypothetical: the team hasn't followed this draft, and the data stops on Tuesday.
 
 ## 2026-11-11 — phase 2: Plan and Ruta del día (migration 0008)
 - **Inputs** (`src/lib/plan/inputs.ts`): hub config, roles, location rules, sorting, Masterview, tiers for the hub's
@@ -173,9 +248,8 @@ Generator details: `src/generator/README.md`.
   Repaired with `migration repair` (timestamp → reverted, `0007` → applied); local and remote now list 0001–0007 and
   `db push --dry-run` is up to date. **Always apply migrations with `npx supabase db push --remote`**, never the
   connector's `apply_migration`, which records a timestamp instead of the file's number.
-- **No new confirmations since Nov 6** (cursor at row 96,750). Either the Download tab hasn't been updated or the 23:00
-  sync isn't adding rows. The bridge only writes when there are new rows. Check with `status()` in Apps Script, or the
-  executions list there.
+- **Confirmations arrive with the manual Drive upload** (Jose's boss), then the 23:00 bridge. On 2026-11-12 they
+  reached Tue Nov 10, 20:51. Seguimiento shows that date on top and never judges "late" past it.
 - **Sheet size:** 53% of the 10M-cell limit from the Download tab alone, growing about 1.5% a day. Talk to Mario about
   trimming before December (spec §6).
 - **Códigos sin regla** (2026-11-10):
@@ -208,7 +282,7 @@ Generator details: `src/generator/README.md`.
 - **Carnes** can push aux_inv slightly over; this shows in the report.
 - **Open decisions** (spec §9): `done_ratio` (80% of the SKUs expected with stock?), `col6`, and sheet ownership and
   trimming before December (with Mario).
-- **Weekly close** (spec §5) isn't built. It should reuse `cut.ts` / `calendar.ts` with past and current weeks locked.
+- **Weekly close:** built in phase 3 (Plan › Cierre semanal, by hand with the PIN). See the phase 3 entry.
 
 ## Found in phase 2 (for later)
 - **Cold room halves are bigger than a day.** Contry's Cuarto frío Q is ~309 SKUs (269 with stock) and sits alone on
@@ -224,7 +298,36 @@ Generator details: `src/generator/README.md`.
   as a whole fits.
 - The date picker shows the browser's date format (e.g. 11/11/2026 on an English phone).
 
-## Next: phase 3 — Seguimiento and the weekly close (suggested)
+## Found in phase 3 (for later)
+- **Contry is at capacity, so rescheduling overloads.** A week of misses lands on days already full. The preview
+  lists them, and the leads would need more capacity or a shorter list. Layer 4 also goes to 0 whenever
+  rescheduling uses the spare. Raising the leads' capacity (240 → 300) is still the main lever.
+- **Rescheduled shelves scatter** over the role's coming weeks (most room first). If coordinators prefer "all next
+  week", change `soonest` in `week_close.ts`.
+- **"Earlier in the week counts":** the leads did G-1…G-3 on Tuesday, and the draft has them Thursday/Friday. They
+  show as Hecha. That's intended (the shelf got done), but Seguimiento can't tell "did it early" from "did it on
+  another plan".
+- **Membership uses the current sorting:** if a shelf's SKUs change mid-week, its target and counts move with it.
+  The close's snapshot fixes this for moved SKUs only.
+- **Exceptions** (`ic_exceptions`) are still not written; the close doesn't refresh them yet (spec 5.2.4).
+- **Reprogramar pendientes** by hand (spec 5.3) isn't a separate button; the weekly close does it.
+- **Deltas by cycle** (spec 7.4) aren't shown yet; `ic_conf_events` has `delta` / `delta_money`.
+- **aux_cal** confirmations (2,834 in Contry since Oct 13) count toward coverage and as "otro rol", never as a task.
+- **Sin estante SKUs** count toward coverage and never-confirmed lists. They don't count toward a shelf's done
+  ratio (they have no shelf).
+- **Automatic close:** spec says it runs after the last workday. Today it's by hand from Plan (PIN). A scheduled run
+  would need the sorting and tiers on the server (they're read in the browser now).
+
+## Next: phase 4 (suggested)
+- **Activate Contry's plan** (Jose, Plan › Activar). The draft starts on Nov 9, so Semana 1 is already half gone.
+  Consider generating a fresh draft that starts Mon Nov 16 first (see "Mid-week generation" in phase 2 findings).
+- **Configuración hub:** roles, capacities, workdays, logins, location rules with live preview, walking order, and the
+  thresholds `moved_threshold`, `done_ratio`, `late_window_days`.
+- From phase 3: exceptions refresh at the close, deltas by cycle, a "reprogramar pendientes" button, an automatic
+  close.
+- **At launch:** `LABEL_MODE = 'fecha'` in `src/lib/dayLabel.ts`.
+
+## Phase 3 brief (done; kept for reference)
 - Seguimiento per location: done / late / pending / done by another role, from `ic_conf_events` vs the active plan.
   Jose asked for two views (2026-11-11):
   - **By shelf:** every shelf of the hub, grouped by aisle (tap an aisle to open its shelves). Each shelf shows when
@@ -238,9 +341,6 @@ Generator details: `src/generator/README.md`.
   "late" must not be judged on days the data doesn't cover yet.
 - Weekly close (spec 5.2): revisits, new/removed locations, layer 4 refresh, past and current weeks locked.
 - Configuración hub (roles, capacities, rules with live preview, walking order).
-
-### Phase 3 brief (prompt Jose runs in a new task)
-The prompt Jose pastes is kept in the chat of 2026-11-12; its content is the bullets above plus the week-label rule.
 
 ## Phase 2 brief (done; kept for reference)
 Prompt Jose will run in a new task:
