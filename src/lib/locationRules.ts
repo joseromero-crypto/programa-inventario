@@ -1,6 +1,8 @@
 // Per-hub location rules (spec 4.1): first match by priority wins. Pure, no I/O.
 
 export type LocationKind = 'shelf_aisle' | 'freezer' | 'cold_room' | 'ignore';
+/** A rule can be limited to one assembly category (e.g. Cumbres: aisle A + Carnes = cold room). */
+export type RuleCategory = 'carnes' | 'abarrotes';
 
 export interface LocationRule {
   id?: number;
@@ -10,6 +12,8 @@ export interface LocationRule {
   kind: LocationKind;
   group_label: string | null;
   active: boolean;
+  /** Only products of this assembly category match; null/absent = any product. */
+  category?: RuleCategory | null;
 }
 
 export interface CompiledRule extends LocationRule {
@@ -40,8 +44,14 @@ export function compileRules(rules: LocationRule[]): { compiled: CompiledRule[];
   return { compiled, errors };
 }
 
-export function matchCode(code: string, rules: CompiledRule[]): RuleMatch | null {
+/**
+ * First rule (by priority) that matches the code. With `category`, rules limited to another
+ * category are skipped (a product with no known category only matches unlimited rules). Without
+ * it (code-only checks such as "códigos sin regla"), every rule counts.
+ */
+export function matchCode(code: string, rules: CompiledRule[], category?: string | null): RuleMatch | null {
   for (const rule of rules) {
+    if (rule.category && category !== undefined && rule.category !== category) continue;
     if (rule.re.test(code)) {
       const unit_key = rule.normalize_to === null ? code : code.replace(rule.re, rule.normalize_to);
       return { unit_key, kind: rule.kind, rule };

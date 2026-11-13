@@ -168,7 +168,7 @@ export function currentUnits(loaded: LoadedInput): Unit[] {
 }
 
 /** What the weekly close needs from the browser: the current locations and layer-4 candidates. */
-export function closeInputs(loaded: LoadedInput): { sortingVersion: string; units: CurrentRow[]; weekly: [string, string][] } {
+export function closeInputs(loaded: LoadedInput): { sortingVersion: string; units: CurrentRow[]; weekly: [string, string][] | null } {
   const fresh = generate(loaded.input);
   const ranked = [...fresh.units].sort(unitComparator(loaded.input.hub.walkingOrder));
   const rank = new Map(ranked.map((u, i) => [u.key, i]));
@@ -178,7 +178,7 @@ export function closeInputs(loaded: LoadedInput): { sortingVersion: string; unit
   return {
     sortingVersion: loaded.sortingVersion ?? '',
     units: fresh.units.map((u): CurrentRow => [u.key, u.kind, u.skus.map((k) => k.sku).filter((s): s is string => s !== null), r2(u.load), u.count, r2(u.looseCount), r2(u.positiveEst), rank.get(u.key)!]),
-    weekly: rankHighRotation(candidates, loaded.input.hub.sizingBasis),
+    weekly: loaded.input.hub.weeklyTiers ? rankHighRotation(candidates, loaded.input.hub.sizingBasis) : null,
   };
 }
 

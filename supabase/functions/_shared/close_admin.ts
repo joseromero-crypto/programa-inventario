@@ -16,7 +16,7 @@ export interface CloseRequest {
   week: number;
   sorting_version: string;
   units: CurrentRow[];
-  weekly: [string, string][];
+  weekly: [string, string][] | null; // null = weekly tiers off for the hub
   expect?: string; // fingerprint the preview showed (apply only)
 }
 
@@ -41,7 +41,7 @@ export function parseCloseRequest(b: Record<string, unknown>): CloseRequest | st
     skus += list.length;
   }
   if (skus > MAX_CURRENT_SKUS) return 'units: demasiados SKUs';
-  if (!Array.isArray(b.weekly) || b.weekly.length > MAX_CURRENT_UNITS || !(b.weekly as unknown[]).every((w) => Array.isArray(w) && w.length === 2 && typeof w[0] === 'string' && typeof w[1] === 'string')) return 'weekly: inválido';
+  if (b.weekly !== null && (!Array.isArray(b.weekly) || b.weekly.length > MAX_CURRENT_UNITS || !(b.weekly as unknown[]).every((w) => Array.isArray(w) && w.length === 2 && typeof w[0] === 'string' && typeof w[1] === 'string'))) return 'weekly: inválido';
   if (action === 'close_apply' && (typeof b.expect !== 'string' || !/^[0-9a-f]{8}$/.test(b.expect))) return 'expect: falta la vista previa';
   return {
     action,
@@ -49,7 +49,7 @@ export function parseCloseRequest(b: Record<string, unknown>): CloseRequest | st
     week: b.week as number,
     sorting_version: b.sorting_version,
     units: b.units as CurrentRow[],
-    weekly: b.weekly as [string, string][],
+    weekly: b.weekly as [string, string][] | null,
     expect: action === 'close_apply' ? (b.expect as string) : undefined,
   };
 }

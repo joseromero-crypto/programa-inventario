@@ -116,7 +116,7 @@ export const activatePlan = (pin: string, plan_id: number) => admin<{ ok: true; 
 // ───────────── weekly close (ic-admin computes and applies; the PIN is asked each time) ─────────────
 
 export type ClosePreview = Omit<CloseResult, 'snapshot'>;
-export interface CloseRequestBody { plan_id: number; week: number; sorting_version: string; units: CurrentRow[]; weekly: [string, string][] }
+export interface CloseRequestBody { plan_id: number; week: number; sorting_version: string; units: CurrentRow[]; weekly: [string, string][] | null }
 
 export const closePreview = (pin: string, req: CloseRequestBody) => admin<ClosePreview>(pin, { action: 'close_preview', ...req } as unknown as AdminAction);
 export const closeApply = (pin: string, req: CloseRequestBody, expect: string) => admin<{ ok: true; week: number; added: number; removed: number }>(pin, { action: 'close_apply', ...req, expect } as unknown as AdminAction);

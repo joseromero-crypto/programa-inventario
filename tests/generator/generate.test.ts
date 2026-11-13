@@ -118,9 +118,31 @@ describe('generate on Contry (physical, 4 weeks)', () => {
     const r = plan.report;
     expect(r.roles.map((x) => x.role)).toEqual(['aux_inv', 'lider_am', 'lider_pm', 'aux_rec']);
     expect(r.cycleCapacity).toBe((160 + 40 + 40 + 50) * 4);
-    expect(r.messages.some((m) => /^Capacidad sobrante para tiers semanales: \d+ SKUs por semana → /.test(m))).toBe(true);
+    expect(r.messages.some((m) => m.startsWith('Tiers semanales: apagado'))).toBe(true);
     expect(r.messages.some((m) => m.startsWith('Tier 0: '))).toBe(true);
     expect(r.exceptions.UNKNOWN_CODE).toBe(3);
+  });
+});
+
+describe('weekly tiers (layer 4) are a per-hub option', () => {
+  const plan = generate(contryInput());
+  it('are off by default: no weekly tier shelves anywhere', () => {
+    expect(plan.slots.some((s) => s.items.some((i) => i.layer === 'tier_weekly'))).toBe(false);
+  });
+  it('when on, go to aux_inv only, never into the leads\' runs', () => {
+    const on = generate(contryInput({}, { weeklyTiers: true }));
+    const weekly = on.slots.filter((s) => s.items.some((i) => i.layer === 'tier_weekly'));
+    expect(weekly.every((s) => s.role === 'aux_inv')).toBe(true);
+    expect(on.report.messages.some((m) => /^Capacidad sobrante para tiers semanales: \d+ SKUs por semana → /.test(m))).toBe(true);
+  });
+});
+
+describe('physical runs', () => {
+  const plan = generate(contryInput());
+  it('a lead\'s day never mixes layers outside its own section', () => {
+    for (const s of plan.slots.filter((x) => x.role === 'lider_am' || x.role === 'lider_pm')) {
+      expect(s.items.every((i) => i.layer === 'rotation')).toBe(true);
+    }
   });
 });
 

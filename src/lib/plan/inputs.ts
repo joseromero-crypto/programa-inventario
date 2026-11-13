@@ -21,6 +21,8 @@ export interface HubConfigRow {
   rotation_mode: RotationMode;
   walking_order: string[];
   sizing_basis: SizingBasis;
+  /** Layer 4 (weekly top-tier shelves): a per-hub option, off by default. */
+  weekly_tiers?: boolean;
 }
 
 export interface RoleRow {
@@ -78,6 +80,7 @@ export function buildGeneratorInput(raw: RawInputs): GeneratorInput {
     rotationMode: raw.hub.rotation_mode,
     walkingOrder: raw.hub.walking_order ?? [],
     sizingBasis: raw.hub.sizing_basis,
+    weeklyTiers: raw.hub.weekly_tiers === true,
   };
   const roles: Role[] = raw.roles.map((r) => ({ key: r.role_key, label: r.label, weeklyCapacity: r.weekly_capacity, days: r.days, active: r.active }));
   const stock: Record<string, number> = {};
@@ -100,7 +103,7 @@ export function buildGeneratorInput(raw: RawInputs): GeneratorInput {
 
 export async function fetchHubConfig(hubSlug: string): Promise<{ hub: HubConfigRow; roles: RoleRow[] }> {
   const [h, r] = await Promise.all([
-    supabase.from('ic_hub_config').select('hub_slug, display_name, city, workdays, cycle_weeks, rotation_mode, walking_order, sizing_basis').eq('hub_slug', hubSlug).single(),
+    supabase.from('ic_hub_config').select('hub_slug, display_name, city, workdays, cycle_weeks, rotation_mode, walking_order, sizing_basis, weekly_tiers').eq('hub_slug', hubSlug).single(),
     supabase.from('ic_roles').select('id, role_key, label, weekly_capacity, days, active').eq('hub_slug', hubSlug).order('id'),
   ]);
   if (h.error) throw new Error(h.error.message);
@@ -111,7 +114,7 @@ export async function fetchHubConfig(hubSlug: string): Promise<{ hub: HubConfigR
 export async function loadGeneratorInput(hubSlug: string): Promise<LoadedInput> {
   const [{ hub, roles }, rulesRes, sorting, products, stock] = await Promise.all([
     fetchHubConfig(hubSlug),
-    supabase.from('ic_location_rules').select('priority, match_regex, normalize_to, kind, group_label, active').eq('hub_slug', hubSlug),
+    supabase.from('ic_location_rules').select('priority, match_regex, normalize_to, kind, group_label, active, category').eq('hub_slug', hubSlug),
     fetchSorting(hubSlug),
     fetchMasterview(),
     fetchStock(hubSlug),

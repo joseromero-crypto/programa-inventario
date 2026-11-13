@@ -250,3 +250,36 @@ describe('high-rotation tiers (layer 4)', () => {
 it('rule helper matches the seeded freezer rule', () => {
   expect(rule(10, '^B0*([1-9])$', 'B0$1', 'freezer').kind).toBe('freezer');
 });
+
+describe('cutSequence never leaves a day empty when another day has two items', () => {
+  it('shelves bigger than a day (Cumbres: 93-SKU shelves, 48-SKU days)', () => {
+    const loads = [22, 61, 68, 93, 93];
+    const idx = cutSequence(loads, [48, 48, 48, 48, 48]);
+    expect(new Set(idx).size).toBe(5);
+    expect(idx).toEqual([...idx].sort((a, b) => a - b)); // still contiguous, in order
+  });
+  it('keeps zero-target groups empty and never invents items', () => {
+    expect(cutSequence([10, 10], [1, 0, 1, 1])).toEqual([0, 3]); // 2 items, 3 days: one stays empty, nothing moves into the zero-target group
+  });
+});
+
+describe('location rules limited to a category (Cumbres aisle A)', () => {
+  const rules = [
+    { ...rule(40, '^A$', 'Cuarto frío', 'cold_room'), category: 'carnes' as const },
+    rule(100, '^[A-ZÑ]$', null, 'shelf_aisle'),
+  ];
+  it('aisle A + Carnes is the cold room, the rest of A is shelves', () => {
+    const products: Product[] = [
+      { sku: 'CAR001', name: 'Pechuga', barcode: '1', unit: 'kg', category: 'carnes' },
+      { sku: 'ABA001', name: 'Arroz', barcode: '2', unit: 'pz', category: 'abarrotes' },
+    ];
+    const n = normalize({
+      rules, products, stock: {}, sizingBasis: 'catalog', walkingOrder: [], tiers: () => ({ tier0: false, sales: null, rank: null }),
+      sorting: [
+        { name: 'Pechuga', barcode: '1', pasillo: 'A', estante: '3', nivel: '', temp: '2' },
+        { name: 'Arroz', barcode: '2', pasillo: 'A', estante: '3', nivel: '', temp: '20' },
+      ],
+    });
+    expect(n.units.map((u) => [u.key, u.kind])).toEqual([['A-3', 'shelf'], ['Cuarto frío', 'cold_room']]);
+  });
+});

@@ -123,7 +123,7 @@ export function normalize(input: NormalizeInput): Normalized {
       exc(frozen ? 'FROZEN_NO_FREEZER' : 'NO_POSITION', x, '', null);
       continue;
     }
-    const m = matchCode(code, compiled);
+    const m = matchCode(code, compiled, x.product?.category ?? null);
     if (m?.kind === 'ignore') {
       ignored++;
       continue;

@@ -72,9 +72,10 @@ export function buildReport(x: ReportInput): LoadReport {
 
   const messages: string[] = [];
   messages.push(`Tier 0: ${x.route.covered} de ${x.route.tier0Skus} SKUs en la ruta semanal` + (x.route.uncovered.length ? ` (${x.route.uncovered.length} estantes no caben y quedan en la rotación mensual).` : '.'));
-  messages.push(`Capacidad sobrante para tiers semanales: ${fmt(leftoverWeekly)} SKUs por semana → ${coveragePhrase(x.high.coverage)}.`);
+  if (!x.hub.weeklyTiers) messages.push('Tiers semanales: apagado (opción por hub). Toda la capacidad va a la rotación mensual en orden físico.');
+  else messages.push(`Capacidad sobrante para tiers semanales: ${fmt(leftoverWeekly)} SKUs por semana → ${coveragePhrase(x.high.coverage)}.`);
   if (x.high.units.length) messages.push(`Estantes de tiers semanales: ${fmt(x.high.usefulSkus)} SKUs útiles de ${fmt(x.high.totalSkus)} SKUs totales.`);
-  if (!x.high.coverage.some((c: TierCoverage) => c.total > 0 && c.coveredWeekly >= c.total) && over === 0)
+  if (x.hub.weeklyTiers && !x.high.coverage.some((c: TierCoverage) => c.total > 0 && c.coveredWeekly >= c.total) && over === 0)
     messages.push('Casi no hay capacidad para tiers semanales. Opciones: subir la capacidad de los líderes (240 → 300) o tier 1 cada 2 semanas.');
   if (unidentified.length) messages.push(`Ubicaciones sin identificar: ${fmt(sum(unidentified.map((u) => u.count)))} SKUs en ${unidentified.length} códigos (bloque extra del aux. de inventarios).`);
   if (x.matching.barcode > 0)

@@ -12,8 +12,33 @@ Generator details: `src/generator/README.md`.
 - **Confirmations:** data now reaches **Tue Nov 10, 20:51** (814 rows since Nov 9). The Nov 6 gap is closed.
 - **Not built:** Configuración hub; "reprogramar pendientes" as its own button (the close does it weekly).
 - **Not pushed:** phase 3 commits are local. Jose pushes from GitHub Desktop.
-- `npm test`: 129 passing. `npm run build`: green.
+- `npm test`: 136 passing. `npm run build`: green. Migrations 0001–0010 applied.
 - **Local preview:** `.claude/launch.json` → `dev` on port 5180.
+
+## 2026-11-12 — generator fixes after Jose tried Cumbres (migration 0010)
+Jose generated Cumbres. aux_inv had 964 SKUs on Monday, 141 Tuesday, 29 Wednesday and 0 Thursday/Friday. Contry's
+draft had the morning lead walking A → E → N → Ñ in one day. The generator had only ever been checked on Contry.
+- **Cumbres cold room:** the starter rule made all of aisle A the cold room (964 SKUs), visited weekly on Monday,
+  which used aux_inv's whole week. Jose: aisle A holds the **Carnes** cold room and abarrotes/graneles shelves.
+  - Location rules can now be limited to a category (`ic_location_rules.category`).
+  - Cumbres's `^A$` cold-room rule is limited to Carnes. The rest of A becomes shelves A-0…A-4.
+  - The cold room is now 545 SKUs (397 with stock).
+- **Tiers semanales (layer 4)** are a per-hub option, `ic_hub_config.weekly_tiers`, **off by default** for every
+  hub. Jose had asked for this. When on, they go to aux_inv only, as their own block, never into the leads' runs.
+  The weekly close leaves layer 4 alone when it's off. hub-rules §2 is updated.
+- **No empty days:** shelves bigger than a day (Cumbres B-4 = 93 SKUs, a lead's day = 48) used to leave a day at 0
+  while neighbours took two. `cutSequence` now shifts boundary shelves along until every day with capacity has one.
+- **After the fixes** (real data):
+  - Cumbres aux_inv, Semana 1: 545 / 127 / 174 / 70 / 78 SKUs.
+  - Leads walk one contiguous run each (A-0 → A-4; E-1 → F-2).
+  - Contry's leads: A-2 A-4 → A-5 → B-1 B-2 → B-3…B-6.
+- **Contry's saved draft (id 2) still has the old weekly-tier shelves** (E-5, N-8, Ñ-2, D-7). Generar borrador →
+  Guardar borrador replaces it with the clean plan. Nothing was saved or activated by Claude.
+- **Cumbres is still over capacity:** 508 SKUs over the cycle, both leads about 220 over. Also, **A-0 holds 201
+  SKUs** on one "shelf" (estante 0 looks like a catch-all in Cumbres's sorting). Cumbres's setup checklist
+  (hub-rules §4) is still to do: cold room, capacities, walking order.
+- Other MTY hubs (San Nicolás, Guadalupe, Avícola) also use the starter "aisle A = cold room" rule. They may have the
+  same mix; check before generating them.
 
 ## 2026-11-12 — phase 3: week labels, Seguimiento, weekly close (migration 0009)
 - **Week labels** (`src/lib/dayLabel.ts`): every screen names days through this file. `LABEL_MODE = 'semana'` shows

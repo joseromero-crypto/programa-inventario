@@ -57,8 +57,9 @@ export interface CloseInput {
   who: Who[];
   dataThrough: string | null;
   current: { sortingVersion: string; units: CurrentUnit[] };
-  /** Layer-4 candidates from the latest tiers, best first: [unit key, tier]. */
-  weeklyCandidates: [string, string][];
+  /** Layer-4 candidates from the latest tiers, best first: [unit key, tier]. null = the hub has
+   *  weekly tiers off: layer 4 is left alone. */
+  weeklyCandidates: [string, string][] | null;
   /** unit key → SKUs at the last snapshot (activation or previous close); null = none taken yet. */
   baseline: Record<string, string[]> | null;
   closedWeeks: number[];
@@ -293,7 +294,7 @@ export function computeClose(inp: CloseInput): CloseResult {
   const nextSlots = open.filter((s) => s.week === next);
   let weeklyBefore = 0;
   let weeklyAfter = 0;
-  if (nextSlots.length) {
+  if (nextSlots.length && inp.weeklyCandidates) {
     for (const s of nextSlots) for (const u of s.units) {
       if (u.layer !== 'tier_weekly' || removedKeys.has(u.unitKey)) continue;
       weeklyBefore++;
@@ -308,7 +309,7 @@ export function computeClose(inp: CloseInput): CloseResult {
     const roles = [...inp.roleOrder.filter((r) => nextSlots.some((s) => s.role === r)), ...[...new Set(nextSlots.map((s) => s.role))].filter((r) => !inp.roleOrder.includes(r))];
     const roleSpare = (r: string) => nextSlots.filter((s) => s.role === r).reduce((t, s) => t + spare(s), 0);
     let tierIncomplete: string | null = null;
-    for (const [key, tier] of inp.weeklyCandidates) {
+    for (const [key, tier] of inp.weeklyCandidates ?? []) {
       if (tierIncomplete !== null && tier !== tierIncomplete) break; // never jump to the next tier while this one is incomplete
       const cu = current.get(key);
       if (!cu || inNext.has(key)) continue;
@@ -359,7 +360,7 @@ export function computeClose(inp: CloseInput): CloseResult {
   if (newUnits.length) lines.push(`${plural(newUnits.length, 'ubicación nueva', 'ubicaciones nuevas')}: ${list(newUnits)}.`);
   if (newSkipped.length) lines.push(`${plural(newSkipped.length, 'código nuevo sin regla', 'códigos nuevos sin regla')} (${list(newSkipped)}): no se programan hasta tener regla.`);
   if (removedKeys.size) lines.push(`${plural(removedKeys.size, 'ubicación quitada', 'ubicaciones quitadas')} de las semanas que vienen (ya no están en el sorting): ${list([...removedKeys])}.`);
-  if (nextSlots.length) lines.push(`Tiers semanales de la Semana ${next}: ${plural(weeklyAfter, 'estante', 'estantes')} (antes ${weeklyBefore}), con los tiers actuales.`);
+  if (nextSlots.length && inp.weeklyCandidates) lines.push(`Tiers semanales de la Semana ${next}: ${plural(weeklyAfter, 'estante', 'estantes')} (antes ${weeklyBefore}), con los tiers actuales.`);
   else lines.push('No quedan semanas por venir en este ciclo: no se reprograma nada. Lo pendiente pasa al borrador del próximo ciclo.');
   if (notPlaced.length) lines.push(`Sin lugar en las semanas que vienen: ${list(notPlaced)}.`);
   if (unidentifiedMissed) lines.push(`${plural(unidentifiedMissed, 'ubicación sin identificar quedó pendiente', 'ubicaciones sin identificar quedaron pendientes')} (bloque extra, no se reprograma).`);

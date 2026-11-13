@@ -263,3 +263,12 @@ describe('migration 0009 on PGlite', () => {
     await expect(db.query(`select public.ic_week_close_apply($1::jsonb, 'test')`, [JSON.stringify({ plan_id, week: 2, summary: {} })])).rejects.toThrow(/IC_WEEK_NOT_OVER/);
   });
 });
+
+describe('migration 0010 on PGlite', () => {
+  it('limits Cumbres cold room to Carnes and leaves weekly tiers off everywhere', async () => {
+    const r = await one<{ category: string }>(`select category from public.ic_location_rules where hub_slug = 'mh-cumbres' and kind = 'cold_room'`);
+    expect(r.category).toBe('carnes');
+    expect(Number((await one<{ n: string }>(`select count(*) n from public.ic_hub_config where weekly_tiers`)).n)).toBe(0);
+    await expect(db.query(`update public.ic_location_rules set category = 'fyv' where hub_slug = 'mh-cumbres'`)).rejects.toThrow();
+  });
+});

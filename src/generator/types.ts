@@ -19,6 +19,11 @@ export interface HubConfig {
   sizingBasis: SizingBasis;
   /** Weekly SKU budget for the tier-0 route. null = aux_inv capacity minus the larger freezer half. */
   tier0Budget?: number | null;
+  /**
+   * Layer 4, weekly top-tier shelves (hub-rules 2): a per-hub option, off by default. When on, the
+   * shelves go to aux_inv only, as their own block; never into the leads' physical runs.
+   */
+  weeklyTiers?: boolean;
   /** Cycle week (1-based) that gets the "Ubicaciones sin identificar" extra block. Default 1. */
   unidentifiedWeek?: number;
 }

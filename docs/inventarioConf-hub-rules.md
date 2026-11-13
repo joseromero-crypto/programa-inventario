@@ -26,7 +26,7 @@ The generator fills capacity layer by layer and reports what's left at each step
 | 1 | **Tier 0** (careful products) | Weekly, every hub | aux_inv | Fixed route. Shelves ranked by number of tier-0 SKUs, plus the cold room. Same at every hub. |
 | 2 | **Freezers** | Every 2 weeks | aux_inv | Half the freezers each week, balanced so each half holds ~50% of kg and ~50% of pz SKUs. **Tiers are not used for freezers.** |
 | 3 | **Monthly rotation** (all remaining locations) | Once per 4-week cycle | everyone | Mandatory: full coverage. Physical order (section 3). |
-| 4 | **High-rotation tiers** (tier 1, then 2, then 3…) | Weekly, auto | aux_inv first, then leads | **Fills automatically** with the capacity left after layers 1–3, adding tiers in sales order until the budget runs out. Same rule at every hub, Contry included: a hub with no spare capacity simply gets an empty layer 4. Abarrotes only. |
+| 4 | **High-rotation tiers** ("tiers semanales": tier 1, then 2, then 3…) | Weekly, **optional** | aux_inv only | **A per-hub setting (`weekly_tiers`), off by default** (Jose, 2026-11-12). Every hub starts on the monthly rotation in physical order. When turned on, it uses only aux_inv's spare capacity after layers 1–3, adding tiers in sales order, as its own block. It is **never mixed into the leads' physical runs**. Abarrotes only. |
 
 Why this order: tier 0 and full monthly coverage are commitments. The tier 1+ weekly layer is the best use of *extra* capacity, but it must never eat into the monthly rotation. Otherwise some shelves go unvisited, which is the Contry cycle 1 problem.
 
@@ -41,7 +41,7 @@ Why this order: tier 0 and full monthly coverage are commitments. The tier 1+ we
   2. Have the Masterview admin upload, which lives in **invoice-reader**, save it. That's a small change in the invoice-reader repo; see phase 0, step 0.2.7.
 - Tiers are only as fresh as the latest Masterview upload. The weekly close uses whatever tiers are stored at close time, and the Admin › Fuentes page shows the Masterview upload date.
 - The generator reads tiers through one `tierSource(hub)` function, so switching the source later doesn't touch the plan logic.
-- **Refresh:** layer 4 is **recalculated automatically at each weekly close** with the latest tiers, for the following week only. The current week never changes. Tier 0 changes rarely, so the tier-0 route is refreshed only at cycle start.
+- **Refresh (only for hubs with `weekly_tiers` on):** layer 4 is **recalculated automatically at each weekly close** with the latest tiers, for the following week only. The current week never changes. Tier 0 changes rarely, so the tier-0 route is refreshed only at cycle start.
 
 ### 2.2 Keeping the tier layer physical
 - The route is locations-only, so tier 1+ is not a scattered SKU list. As with tier 0, it is turned into **shelves**:
@@ -97,7 +97,7 @@ Both modes share layers 1, 2 and 4 (tier 0, freezers, weekly bestsellers). Only 
 - [ ] Workdays confirmed.
 - [ ] `cycle_weeks` and `rotation_mode` chosen.
 - [ ] Walking order of aisles set.
-- [ ] Cold-room aisle(s) set (default A).
+- [ ] Cold-room aisle(s) set (default A). If the aisle mixes the cold room with ambient shelves, limit the rule to Carnes (Cumbres: aisle A = Carnes cold room + abarrotes/graneles shelves).
 - [ ] Location rules reviewed: zero "códigos sin regla", or exceptions accepted.
 - [ ] Freezer list confirmed.
 - [ ] Tier set frozen for the cycle (counts per tier shown).
@@ -111,6 +111,6 @@ No open questions left in this file.
 - Tiers: per city, from Masterview (`mv_product_city.tiers`, to be added).
 - `rotation_mode`: `physical` by default; `tier_order` (shelves ranked by tier, split into equal-load weeks) is built and can be switched on per hub.
 - Condesa and Zapopan work Mon–Fri with 4 aux.
-- Layer 4 fills automatically, per hub, recalculated weekly.
+- Layer 4 is a per-hub option, off by default; when on, aux_inv only, never mixed into the leads' runs (Jose, 2026-11-12).
 - Same rules at every hub.
 - Freezers ignore tiers (kg/pz split only).

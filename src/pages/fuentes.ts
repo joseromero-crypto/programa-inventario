@@ -44,7 +44,7 @@ export async function renderFuentes(root: HTMLElement, hub?: HubRef): Promise<vo
   try {
     const [f, r] = await Promise.all([
       fetchFreshness(),
-      supabase.from('ic_location_rules').select('hub_slug, priority, match_regex, normalize_to, kind, group_label, active'),
+      supabase.from('ic_location_rules').select('hub_slug, priority, match_regex, normalize_to, kind, group_label, active, category'),
     ]);
     if (r.error) throw new Error(r.error.message);
     fresh = f;

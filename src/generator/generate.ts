@@ -15,8 +15,6 @@ import type { GeneratorInput, Plan, RoleKey, Slot, Unit } from './types';
 
 export const GENERATOR_VERSION = 'v1.0.0';
 
-/** Order layer-4 shelves go to: aux_inv first, then the leads, then everyone else. */
-const WEEKLY_ROLE_ORDER: RoleKey[] = ['aux_inv', 'lider_am', 'lider_pm'];
 
 export function generate(input: GeneratorInput): Plan {
   const { hub } = input;
@@ -67,8 +65,13 @@ export function generate(input: GeneratorInput): Plan {
 
   // Layer 4: high-rotation shelves, only with spare capacity. Placed before the rotation is laid
   // out so the rotation then sizes itself to what's left.
-  const high = selectHighRotation(candidates, route.units, Math.max(0, spare), W, basis);
-  placeWeekly(high.units, slots, roleKeys, W);
+  // Off unless the hub turns it on; then aux_inv only, as its own block (never in the leads' runs).
+  const weeklyRoles = owner ? [owner] : [];
+  const ownerSpare = owner ? Math.min(...Array.from({ length: W }, (_, i) => slack(roleWeekSlots(slots, owner, i + 1)))) * W : 0;
+  const high = hub.weeklyTiers && owner
+    ? selectHighRotation(candidates, route.units, Math.max(0, Math.min(spare, ownerSpare)), W, basis)
+    : selectHighRotation([], route.units, 0, W, basis);
+  placeWeekly(high.units, slots, weeklyRoles, W);
 
   // Layer 3: the monthly rotation.
   const inHigh = new Set(high.units.map((u) => u.key));
@@ -99,12 +102,12 @@ export function generate(input: GeneratorInput): Plan {
 }
 
 /**
- * Layer 4 placement: the same shelves every week. Shelves (physical order) go to aux_inv until
- * its smallest weekly free capacity is used, then to the leads, then to the other roles.
+ * Layer 4 placement: the same shelves every week, for the given roles (aux_inv only today). Shelves
+ * (physical order) fill the first role's smallest weekly free capacity, then the next role's.
  */
 function placeWeekly(units: Unit[], slots: Slot[], roleKeys: RoleKey[], W: number): void {
   if (units.length === 0) return;
-  const order = [...WEEKLY_ROLE_ORDER.filter((r) => roleKeys.includes(r)), ...roleKeys.filter((r) => !WEEKLY_ROLE_ORDER.includes(r))];
+  const order = roleKeys;
   const budget = order.map((r) => {
     let min = Number.POSITIVE_INFINITY;
     for (let w = 1; w <= W; w++) min = Math.min(min, slack(roleWeekSlots(slots, r, w)));
