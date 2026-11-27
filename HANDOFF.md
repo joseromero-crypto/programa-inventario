@@ -15,6 +15,14 @@ Generator details: `src/generator/README.md`.
 - `npm test`: 136 passing. `npm run build`: green. Migrations 0001–0010 applied.
 - **Local preview:** `.claude/launch.json` → `dev` on port 5180.
 
+## 2026-11-27 — back button while the PIN dialog is open
+
+Back/swipe already moved between screens (`src/router.ts`, one history entry per screen). Gap fixed:
+with the PIN dialog open, back used to render the previous screen behind a dialog still bound to the
+old one. Entries now carry an index; while `.c-modal-bg.is-open` exists, popstate undoes the step with
+`history.go(delta)`, so the dialog must be answered with Cancelar or its action button. History length
+does not change. Tabs, day pickers and open aisles are in-page state with no history entries, so back skips them.
+
 ## 2026-11-12 — generator fixes after Jose tried Cumbres (migration 0010)
 Jose generated Cumbres. aux_inv had 964 SKUs on Monday, 141 Tuesday, 29 Wednesday and 0 Thursday/Friday. Contry's
 draft had the morning lead walking A → E → N → Ñ in one day. The generator had only ever been checked on Contry.

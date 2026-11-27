@@ -9,19 +9,40 @@ export type View =
   | { name: 'ruta'; hub: HubRef }
   | { name: 'seguimiento'; hub: HubRef };
 
+/** A history entry: the view plus its position, so a blocked back/forward can be undone exactly. */
+interface Entry { view: View; i: number }
+
 type Renderer = (view: View) => void;
 let render: Renderer = () => {};
+let current: Entry = { view: { name: 'picker' }, i: 0 };
+
+/** A PIN dialog (or any other blocking modal) must be answered with its own buttons. */
+const modalOpen = () => document.querySelector('.c-modal-bg.is-open') !== null;
 
 export function startRouter(r: Renderer): void {
   render = r;
-  const first: View = { name: 'picker' };
-  history.replaceState(first, '');
-  window.addEventListener('popstate', (e) => render((e.state as View | null) ?? first));
-  render(first);
+  current = { view: { name: 'picker' }, i: 0 };
+  history.replaceState(current, '');
+  window.addEventListener('popstate', (e) => {
+    try {
+      const next = (e.state as Entry | null) ?? { view: { name: 'picker' }, i: 0 };
+      if (next.i === current.i) return; // our own undo of a blocked step
+      if (modalOpen()) {
+        history.go(current.i - next.i); // stay put; history length is unchanged
+        return;
+      }
+      current = next;
+      render(current.view);
+    } catch (x) {
+      console.error('back navigation failed', x);
+    }
+  });
+  render(current.view);
 }
 
 export function go(view: View): void {
-  history.pushState(view, '');
+  current = { view, i: current.i + 1 };
+  history.pushState(current, '');
   window.scrollTo(0, 0);
   render(view);
 }
