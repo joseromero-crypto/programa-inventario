@@ -15,6 +15,41 @@ Generator details: `src/generator/README.md`.
 - `npm test`: 136 passing. `npm run build`: green. Migrations 0001–0010 applied.
 - **Local preview:** `.claude/launch.json` → `dev` on port 5180.
 
+## 2026-12-11 — the hubs run on hand-built sheets; app parked until the sorting is done
+No code changed. Jose's update:
+- **The process is live without the app.** Contry is on its 3rd cycle. Every hub now has its own 4-week plan
+  in a "Control estantes <hub>" Google Sheet, and all of them are finishing Semana 1. Links:
+  Contry `1aLTToPpD69xxqfcRtv8TuePbDo1MSLpuQo5hb6XpjH8`, Cumbres `1yBN7HMh3ErqICj3JTpoRdm2c2UrKeubOoZ-kE6G1-XM`,
+  Guadalupe `1K_XM0DKRo1XMID51TeQC0sU0VhokN8VPANfPWKjdmVU`, San Nicolás `1b1GXRCJ364vrc_oaXlzLxMNpbdo9JhunfvacziJF_U0`,
+  Avícola `1yYONJsOAUXljTFM7c1KHM66O1pkQllET1gpITZAmnV4`, Condesa `1AV5AdGK_ZE3OJEOM1qY5uKGzcGoGfHqThwwnroRDDpQ`,
+  Zapopan `17OuYHmFMTuDO6FMrtz7oU2nO-HIGsUoJsbIvwQwEuM0` (docs.google.com/spreadsheets/d/<id>).
+- **Sorting push:** the hubs are capturing real positions with the sorting app and updating Retool. Target by end
+  of December: about 90% of the catalogue, or 100% of the items with stock. Launch is January or later.
+- **Roadmap:** v1 = these sheets (done). v2 = regenerate the plans from the cleaned sorting. v3 = a view-only app
+  per hub, fed by a daily download of Registro de inventario (to the app or to a Sheet, whichever stores less);
+  later read Retool directly. After that: metrics on what confirmations find (deltas and movements, whether they
+  shrink over time, and whether that links to app receptions or to weekly/monthly confirmation).
+
+**What each sheet holds** (same 5 tabs everywhere): Desglose (aisle → shelf → level, SKUs and positives, sorting
+state), Calendario (one row per unit: role, day, frequency Mensual/Quincenal/Semanal, weeks 1–4), Programa SKUs
+(SKUs per role per day), Programa estantes (shelves per role per day), Seguimiento catálogo (per-SKU tracking).
+Rules written in the sheets: Frescos and Abarrotes are separate areas even when codes match; each shelf is confirmed
+whole; FyV is daily and belongs to Calidad; before 14:00 = día, from 14:00 = tarde. Cold room = "Frescos parte 1 /
+parte 2" on Wed/Thu for aux_inv; freezers (B01…) on Friday.
+
+**Differences from the app's seed (read 2026-12-11), to fix before v2:**
+- **Lead capacity.** Seed: 240/week (48/day). Sheets: Cumbres, Guadalupe, San Nicolás, Avícola give each lead
+  ≈ 340–440 SKUs/week (≈ 100–120/day). Contry ≈ 275–350, Condesa/Zapopan ≈ 160–310 (they also have Aux de recepción,
+  ≈ 240–300/week). aux_inv: 920–1,110/week in every sheet vs 700 seeded.
+- **Workdays.** Seed: Contry, Condesa, Zapopan Tue–Fri. Sheets: Condesa and Zapopan put aux_inv, the evening lead
+  and recepción on Monday too. Contry is still Tue–Fri. In the 5-day hubs the morning lead is off on Monday.
+- **Sorting quality.** Contry is the worst: 656 SKUs "sin estante", 31 rows "Sorting histórico por actualizar",
+  sorting reference from 08/oct. San Nicolás has 0 sin estante. The other sheets use the 18/nov sorting.
+  Codes outside the starter rules appear everywhere: CABECERA…, EXHIBIDOR…, F-EXH-…, numeric aisles (10-1-4, 2-4-1),
+  CARNES2/8/9/10, NESTLÉ, ARMADO9, BOTE2, A HOLANDA. The sorting clean-up should shrink this; re-read before v2.
+- Only Contry's Seguimiento has confirmations (cycle 1, 13 oct–8 nov, 75.4% of 4,929). The other six say "borrador
+  sin fecha de inicio" and 0 confirmed, so the sheets aren't where week-1 progress is tracked.
+
 ## 2026-11-27 — back button while the PIN dialog is open
 
 Back/swipe already moved between screens (`src/router.ts`, one history entry per screen). Gap fixed:
