@@ -41,8 +41,9 @@ parte 2" on Wed/Thu for aux_inv; freezers (B01…) on Friday.
 - **Lead capacity.** Seed: 240/week (48/day). Sheets: Cumbres, Guadalupe, San Nicolás, Avícola give each lead
   ≈ 340–440 SKUs/week (≈ 100–120/day). Contry ≈ 275–350, Condesa/Zapopan ≈ 160–310 (they also have Aux de recepción,
   ≈ 240–300/week). aux_inv: 920–1,110/week in every sheet vs 700 seeded.
-- **Workdays.** Seed: Contry, Condesa, Zapopan Tue–Fri. Sheets: Condesa and Zapopan put aux_inv, the evening lead
-  and recepción on Monday too. Contry is still Tue–Fri. In the 5-day hubs the morning lead is off on Monday.
+- **Workdays.** The live config already matches the sheets: Contry Tue–Fri, the other six Mon–Fri (migration 0004
+  changed Condesa and Zapopan; checked in the database 2026-12-15). Remaining gap: in the sheets the morning lead
+  has no Monday in the 5-day hubs; the config gives every role the same days.
 - **Sorting quality.** Contry is the worst: 656 SKUs "sin estante", 31 rows "Sorting histórico por actualizar",
   sorting reference from 08/oct. San Nicolás has 0 sin estante. The other sheets use the 18/nov sorting.
   Codes outside the starter rules appear everywhere: CABECERA…, EXHIBIDOR…, F-EXH-…, numeric aisles (10-1-4, 2-4-1),
