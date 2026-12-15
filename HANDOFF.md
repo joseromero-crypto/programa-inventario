@@ -15,6 +15,30 @@ Generator details: `src/generator/README.md`.
 - `npm test`: 136 passing. `npm run build`: green. Migrations 0001–0010 applied.
 - **Local preview:** `.claude/launch.json` → `dev` on port 5180.
 
+## 2026-12-15 — scope for the full app (Jose's decisions; build happens in a separate task)
+The app gets built now, so it is ready when the sorting is. Decided:
+- **Structure guide:** hub → aisle → rack → level with assigned SKUs and counts at each step. 3D view = future.
+- **Capacity:** manual, person × weekday × SKUs, plus a recommendation calculated from real performance.
+  Absences don't change the plan in v1. Future: mark someone inactive and spread their tasks over the team.
+- **Weekly priorities:** global filters (tier, supplier, customer min shelf life) with hub overrides. They give each
+  **rack a weight**. Racks are ranked and whole racks fill aux_inv's slots (small % deviation) until the cutoff.
+  Low-weight racks (2 of 150) are skipped weekly; the monthly coverage still includes them. Many priority SKUs below
+  the cutoff → alert that suggests which products to swap between which racks.
+- **Racks stay whole.** If one must be split: same person, different days. Keep an aisle with one person if possible.
+- **Auxiliar's view:** racks only, with a check-off. Each day also lists the items not done the day before: SKU on an
+  assigned rack, positive stock, not confirmed → skipped, or its position is wrong (fix in the sorting app).
+- **Access:** a coordinator view per hub (edits its own data) and an admin view (Jose, every hub).
+- **Feed:** automatic daily download of Registro de inventario from Retool, one file per hub (7, 8 with CH), replacing
+  the boss's manual upload. Can start before launch. API later if it proves useful. Yesterday's Final [AUTO] = stock.
+
+Checked the same day:
+- `ic_conf_events`: 166,074 rows, 22 sep – 7 dic, all from the "Download" tab through the Apps Script bridge.
+- **San Nicolás's sorting is a filtered export:** `latest.json` of Dec 14 has 3,724 rows, nearly all Ambiente; about
+  1,150 cold and frozen products are missing. It needs a new upload without the temperature filter.
+- **Rack weight test** (weight = priority² ÷ rack SKUs with stock; ambient racks; tier 0 + tier 1; 150 slots): covers
+  12% (Zapopan) to 38% (Cumbres) of the priority SKUs. Tier 0 alone: 70–100%. With tier 1 the alert fires everywhere.
+- 20 of 504 recognised racks hold more than 100 SKUs with stock (9 in Zapopan), so few need splitting.
+
 ## 2026-12-11 — the hubs run on hand-built sheets; app parked until the sorting is done
 No code changed. Jose's update:
 - **The process is live without the app.** Contry is on its 3rd cycle. Every hub now has its own 4-week plan
