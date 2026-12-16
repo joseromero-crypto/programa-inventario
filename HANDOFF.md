@@ -21,6 +21,15 @@ Generator details: `src/generator/README.md`.
   figures are in the spec (22-66 bread/tortilla and tier 0 SKUs per hub; two days cover 97-100%, Condesa not measurable yet).
 - Agreed: priority 1 and 2 are separate because Contry only has Tuesday; stock storage split; original files kept in Storage.
 
+### Later on 2026-12-16: Jose's answers (the spec is updated)
+- **Priorities are not hard-coded.** The admin builds a list per hub (tiers, min days, suppliers, racks, SKUs) that forms live as SKUs and racks.
+  This replaces the global filters with hub overrides below. Bread and tortilla suppliers are level 1, not 2.
+- **Cold room = category, in every hub.** Data check: the 1 °C Carnes products sit on A only in Contry, Cumbres and Guadalupe. San Nicolás
+  uses "2", Avícola LACTEOS, Condesa CAM-2/CAM2, Zapopan B. The live location rules are wrong for all but Cumbres; phase 1 fixes them.
+- **San Nicolás's sorting is complete now** (4,889 rows). C2, D1 and similar are probably headers; the sortings are still being perfected.
+- **Real Registro file received** (Cumbres, Dec 15). It has no hub or date column; the spec says how to get both.
+- Confirmations are arriving again: they reach Dec 14 (Dec 8-14 loaded, about 2,600-4,100 a workday).
+
 ## 2026-12-15 — scope for the full app (Jose's decisions; build happens in a separate task)
 The app gets built now, so it is ready when the sorting is. Decided:
 - **Structure guide:** hub → aisle → rack → level with assigned SKUs and counts at each step. 3D view = future.

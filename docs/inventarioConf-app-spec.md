@@ -7,8 +7,8 @@ Items marked **(default)** were chosen by Claude, not by Jose; they can change w
 ## 1. Who uses it
 | Who | Access | Can do |
 |---|---|---|
-| Admin (Jose) | admin PIN | everything, every hub; global priorities |
-| Coordinator | one PIN per hub | edit their own hub: capacities, days, priority overrides, plan moves |
+| Admin (Jose) | admin PIN | everything, every hub; each hub's priority list |
+| Coordinator | one PIN per hub | edit their own hub: capacities, days, plan moves |
 | Auxiliar | no PIN | see their racks and mark them as done (personal tracking only) |
 
 PINs are stored hashed and checked only in Edge Functions. **What counts as confirmed is always Retool's data**, read the next day.
@@ -24,52 +24,87 @@ The check mark never changes coverage, performance or the plan.
 - Priority days are a hub setting. Everything else is covered once per 4-week cycle by the monthly rotation (leads, aux_rec
   and aux_inv's free slots). A rack in the weekly priority is not repeated in the monthly rotation.
 - FyV is daily and belongs to Calidad; it never counts as priority here.
-- `weekly_tiers` (old layer 4) stays off. Priority 3 below replaces it, on aux_inv's priority days only.
+- `weekly_tiers` (old layer 4) stays off. Level 2 rules below replace it, on aux_inv's priority days only.
 - Absences don't change the plan. Future: mark someone inactive and spread their racks.
 
-## 3. Priorities
-Start from the products that **must** be confirmed; their racks decide the days.
+## 3. Priorities: a list the admin builds
+**Nothing is hard-coded.** For each hub, the admin picks what must be confirmed every week and the app turns it into racks.
 
-| Priority | Products (Abarrotes, room temperature, no dairy, with stock) | Rule |
-|---|---|---|
-| **1** | tier 0, or customer min shelf life ≤ 5 days | every week, first priority day. Must fit |
-| **2** | other products of the bread and tortilla suppliers with ≤ 7 days | after priority 1, same day if it fits, else the next one |
-| **3** | tier 1 | only fills the slots left |
+### The screen (admin view, one list per hub)
+- **Selectors:** tiers, customer min shelf life (≤ N days), suppliers, racks, individual SKUs (search by name or SKU).
+- **The list forms live** as they select, in two tabs, always with totals:
+  - **SKUs:** product, supplier, tier, min days, rack, stock, and which selection brought it in.
+  - **Estantes:** rack, priority products / products with stock, weight, and the day it lands on (lunes, martes or "no cabe").
+- A bar shows slots used against aux_inv's capacity on the hub's priority days.
+- **How selections combine (default):** a *rule* is a set of filters that must all match (supplier Bimbo **and** ≤ 7 days). A product enters
+  if any rule matches. SKUs and racks picked by hand always enter. Any SKU or rack can be excluded by hand.
+- Each rule has a level: **1 = siempre**, **2 = si cabe**. Needed because Contry only has Tuesday.
+- "Copiar a otros hubs" copies the rules; hand-picked racks are not copied, since codes differ by hub **(default)**.
+- Saved as data (`ic_` tables), through `ic-admin` with the admin PIN. Saving doesn't touch an active plan: it applies to the next draft.
+- Coordinators see their hub's list but don't edit it.
 
-- Editable filters per priority: tier, supplier, min shelf life. Global, with an override per hub.
-- **Rack weight = priority products² ÷ products with stock on the rack.** Order: racks with any priority 1, then 2, then 3, by
-  weight inside each. Fill the day's slots; skip a rack that doesn't fit and try the next. Allow 5% over.
+### Starting rules (data, editable)
+| Level | Rule |
+|---|---|
+| 1 | tier 0 |
+| 1 | min shelf life ≤ 5 days |
+| 1 | bread and tortilla suppliers **and** ≤ 7 days: Bimbo, Marinela, Hygeia, Javier Marcos, Mission Foods, Tortiregias, Los Reyes, Guerreros del maíz, Sara, María La Altanera |
+| 2 | tier 1 |
+
+### From products to racks
+- Only Abarrotes at room temperature use the Mon/Tue slots. If a selection brings in cold, dairy or frozen products, the list shows them
+  as "se confirma mié/jue" or "se confirma viernes" and they use no slots. FyV never enters.
+- **Rack weight = priority products² ÷ products with stock on the rack.** Racks picked by hand go first, then racks with any level 1, then
+  level 2, by weight inside each. Skip a rack that doesn't fit and try the next. Allow 5% over.
 - A rack is confirmed **whole**, so all its products with stock use slots. If one must be split: same person, different days.
   Keep an aisle with one person when possible.
-- **Alert "SKUs con prioridad muy separados":** when priority 1 doesn't fit in the hub's first priority day, or a big rack enters
-  for a few products. Suggests at most 10 moves: which products to take to which priority rack, swapping with non-priority
-  products of the same temperature and category. The coordinator decides (the app doesn't know sizes).
-- **Temperature:** "Ambiente" and "24" are room temperature. Only values below 15 °C are cold. (A test that treated "24" as
-  cold missed the fresh bread.)
+- **Alert "SKUs con prioridad muy separados":** when level 1 doesn't fit in the hub's priority days, or a big rack enters for a few
+  products. Suggests at most 10 moves: which products to take to which priority rack, swapping with non-priority products of the same
+  temperature and category. The coordinator decides (the app doesn't know sizes).
+- **Temperature:** "Ambiente" and "24" are room temperature. Only values below 15 °C are cold.
 - **Suppliers by city:** Saltillo, CDMX and Guadalajara list most products as "Calii MTY". Then use Monterrey's supplier for the
   same SKU (resolves about 99%). Arca Continental is FEMSA in CDMX.
-- Starting suppliers for priority 2: Bimbo, Marinela, Hygeia, Javier Marcos, Mission Foods, Tortiregias, Los Reyes, Guerreros del
-  maíz, Sara, María La Altanera. **Jose to review the list.**
 - `mv_product_city` is login-only: read supplier and shelf life through a new security-definer RPC. Never alter `mv_*`.
 
-### Test with real data (stock known to ~Dec 4; 150 slots per day is an assumption)
-| Hub | P1 products | Slots P1 needs | P1 + P2 products | One day (150) covers | Two days (300) cover |
-|---|---|---|---|---|---|
-| Contry | 29 | 188 | 66 | 26 of 29 P1, 30 of 37 P2 | (has one day) |
-| Cumbres | 22 | 217 | 53 | 15 of 22 P1 | all |
-| Guadalupe | 20 | 141 | 47 | all P1 | all |
-| San Nicolás | 2 * | 18 | 22 * | all | all |
-| Avícola | 20 | 94 | 45 | all P1, 24 of 25 P2 | all |
-| Condesa | 0 * | – | 0 * | – | – |
-| Zapopan | 28 | 182 | 62 | 26 of 28 P1 | all P1, 27 of 34 P2 |
+### Cold room or shelf: the product's category decides
+Aisle A can hold both the cold room and abarrotes shelves. Jose (2026-12-16): the category tells them apart, in every hub.
+- **Rule:** assembly category Carnes and not frozen = cold room, **whatever its aisle code**. Abarrotes in the same aisle = normal shelves.
+  Masterview's Carnes includes dairy and deli; all of them are 1 °C. On aisle A, every abarrote is at room temperature.
+- "Whatever its aisle code" is Claude's extension **(default)**, because in the sorting of Dec 16 the cold products are not always on A:
 
-\* Not real yet. San Nicolás: 22 P1 and 12 P2 products sit in aisle A, which the app takes as cold room. Condesa: 27 P1 and 26 P2
-products are in codes without a rule (C2, D1…). See section 8.
-- Contry: the 3 missing are Submarinos on G-10 (123 products). Moved to a bread rack, P1 drops to about 65 slots.
-- Cumbres: 7 P1 products on A-0 (147). Zapopan: 2 tortillas on H-4 (109).
+| Hub | Where its 1 °C Carnes products are (products) |
+|---|---|
+| Contry | **A 436**, Q 62, W 22, B 20. The current rule says Q and W, so most of the cold room is planned as shelves |
+| Cumbres | A 552 |
+| Guadalupe | A 369, A01 46, "1" 21 |
+| San Nicolás | **"2" 506** |
+| Avícola | **LACTEOS 310**, A01 62, A06 34, A02 28 |
+| Condesa | **CAM-2 223, CAM2 214** (same place, two spellings), V 25 |
+| Zapopan | **B 436**, A 18 |
+
+- The cold room is still visited in two halves, never more: "Frescos parte 1" on Wednesday and "parte 2" on Thursday, as in the sheets. Each
+  counts as half the load. The app doesn't divide it by rack, because positions inside the cold room aren't reliable **(default)**.
+- **Special codes** (C2, D1 and others, probably headers): until the sorting is final, a code with no rule counts as one rack of its own,
+  so its products can be priority **(default)**. Configuración lists these codes so the admin can give them a type.
+
+### Test with real data (sorting of Dec 16; 150 slots per day is an assumption)
+Starting rules above, abarrotes in aisle A counted as shelves.
+
+| Hub | Level 1 products | One day covers | Two days cover |
+|---|---|---|---|
+| Contry | 66 | 56 | (has one day) |
+| Cumbres | 53 | 40 | 53 |
+| Guadalupe | 55 | 34 | 55 |
+| San Nicolás | 56 | 54 | 56 |
+| Avícola | 45 | 44 | 45 |
+| Condesa | 53, all in C2 and D1 | not measured | not measured |
+| Zapopan | 62 | 47 | 55 |
+
+The test still ranked tier 0 and ≤ 5 days ahead of the rest of the bread. With a single level 1 the order can change a little.
+- Contry: G-10 (123 products) holds 8 level 1 products. Zapopan: 2 tortillas on H-4 (109).
 
 ## 4. Capacity
-- Manual: person × weekday × SKUs. Counts products **with stock**, not the whole catalogue **(default)**.
+- Typed in the app: person × weekday × SKUs, per hub. No fixed numbers. Counts products **with stock**, not the whole catalogue **(default)**.
 - Next to it, a recommendation from real performance: the median of confirmed SKUs per worked day, last 4 weeks **(default)**.
 - The seed is out of date: see HANDOFF 2026-12-11 (leads, aux_inv 920–1,110 a week, morning lead without Monday).
 
@@ -88,10 +123,27 @@ products are in codes without a rule (C2, D1…). See section 8.
 | Original files, compressed | private Storage bucket (they hold e-mails) | outside the database |
 
 The database is shared (219 MB on Dec 15, 8 GB included). With this, the app adds about 360 MB a year plus the fixed 200 MB.
-Admin shows the database size. Exact columns get mapped with a real file before building this part.
+Admin shows the database size.
+
+### The real file (Cumbres, Dec 15: 4,889 rows, 46 columns, 1.4 MB, 0.2 MB compressed)
+534 confirmed, 3,720 with stock, 3,291 with stock and not confirmed. This matches the size estimate above.
+- **The file doesn't say which hub it is.** The uploader picks the hub and the app checks it against the logins in "Registrado por"
+  (`aux.inventario.cu` = Cumbres; `ic_logins` has them all). Mismatch = rejected. No known login in the file = ask to confirm.
+- **There is no date column either.** Date = "Vida anaquel usuarios (min. fecha)" minus "(min. días)"; every row gives Dec 15. It must agree
+  with the date in "Actualización confirmación", or the file is rejected.
+- Confirmed = "Registrado por" not empty. A confirmed 0 is a real confirmation.
+
+| Keep | Columns |
+|---|---|
+| Confirmation | sku, Código de barras, Registrado por, Actualización confirmación, Nro. de unidades [MANUAL], Final [AUTO], Inv. disponible app, Delta (MANUAL - AUTO), Tiers, Kg / Pz, Notas |
+| With stock, not confirmed | sku, Final [AUTO] |
+| Current stock | sku, Final [AUTO], Posición armado, Recepción, Merma, Pedidos (total) |
+
+- Not in the file, unlike the Sheet: hub, Turno (calculated from the time), Delta $ and supplier name (Masterview has it).
+- "Posición armado" is filled for 4,857 of 4,889 products: useful to check that Retool matches the sorting.
 
 ## 6. Screens (Spanish, Calii theme, hub picker on every load)
-1. **Guía de estructura:** hub → aisle → rack → level → products. Totals at each step: products, with stock, priority 1/2/3, without
+1. **Guía de estructura:** hub → aisle → rack → level → products. Totals at each step: products, with stock, level 1 and 2, without
    position. Later: 2D map, then 3D (needs each hub's layout, which nobody has yet).
 2. **Mi día** (phone first): pick hub, person and day. Racks in walking order, each with its number of products and a check mark.
    Below, **Pendientes**: products of their earlier racks with stock and still not confirmed, with rack, level and
@@ -100,22 +152,25 @@ Admin shows the database size. Exact columns get mapped with a real file before 
 3. **Plan:** per hub, week and person. 4 weeks that cover everything at least once. Exists; add the priority layer and its alert.
 4. **Desempeño:** per person and hub: planned vs confirmed, late, pending, confirmed per day vs capacity. Exists in part as Seguimiento.
    Later: trend of deltas and their link to receptions and to weekly vs monthly confirmation.
-5. **Configuración:** capacities and days with the recommendation, priorities, priority days, location rules, PINs (admin).
-6. **Admin:** freshness of sorting, Masterview and daily data per hub, file upload, database size.
+5. **Configuración:** capacities and days with the recommendation, priority days, location rules and codes without a rule, PINs (admin).
+6. **Admin:** the **priority list builder** per hub (section 3), freshness of sorting, Masterview and daily data per hub, file upload, database size.
 
 ## 7. Build order
-1. **Priorities, capacity and access.** Migration, RPC, pure generator layer, alert, Configuración, hub PINs, Plan. No new data needed.
+1. **Priorities, capacity and access.** Cold room by category, migration, RPC, pure generator layer, priority list builder, alert,
+   Configuración, hub PINs, Plan. No new data needed.
 2. **Guía de estructura and Mi día** with check marks. Pendientes uses the last confirmed quantity until phase 3.
-3. **Daily files.** Needs one real file from Jose first.
+3. **Daily files.** Columns are mapped in section 5.
 4. **Desempeño** and recommended capacity.
 
-Done means, for phase 1: section 3's table is reproduced by a test script with the same inputs; the generator stays pure and
+Done means, for phase 1: with the starting rules and 150 slots, coverage is close to section 3's table; changing a selector updates both
+tabs without reloading; no tier, supplier or day limit is written in the code; the generator stays pure and
 deterministic; every non-FyV product is in a scheduled rack or an exception; a coordinator PIN can't write to another hub; all
 tests pass.
 
 ## 8. To fix before launch
-- [ ] **San Nicolás:** re-upload the sorting without the temperature filter (about 1,150 products missing).
-- [ ] **San Nicolás, aisle A:** which racks are bread and which are the cold room. Same check in Guadalupe and Avícola.
-- [ ] **Condesa:** what C2, D1 and CAM2 are (49 codes without a rule).
-- [ ] Jose: review the bread and tortilla suppliers; real capacities per person and day.
+- [x] San Nicolás's sorting: re-uploaded complete (4,889 rows on Dec 16).
+- [x] Aisle A: category decides, in every hub.
+- [ ] Confirm with each hub that the table in section 3 is really its cold room (Contry above all).
+- [ ] Special codes (C2, D1…): the hubs are still perfecting the sorting; give each a type in Configuración.
+- [ ] Type each hub's capacities in the app.
 - [ ] Regenerate every plan when the sorting is clean.
