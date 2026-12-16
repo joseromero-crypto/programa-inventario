@@ -28,8 +28,16 @@ The app gets built now, so it is ready when the sorting is. Decided:
 - **Auxiliar's view:** racks only, with a check-off. Each day also lists the items not done the day before: SKU on an
   assigned rack, positive stock, not confirmed → skipped, or its position is wrong (fix in the sorting app).
 - **Access:** a coordinator view per hub (edits its own data) and an admin view (Jose, every hub).
-- **Feed:** automatic daily download of Registro de inventario from Retool, one file per hub (7, 8 with CH), replacing
-  the boss's manual upload. Can start before launch. API later if it proves useful. Yesterday's Final [AUTO] = stock.
+- **Feed:** Jose's boss is automating the upload to the "Download" tab (confirmed rows only); our bridge already reads it
+  at 23:00, so we build no Retool download. Keep the tab name and headers. Registro de inventario lists the whole
+  catalogue and can be filtered. Proposed (not agreed yet): a second tab, "Stock", with every SKU, **replaced** each day,
+  and a table overwritten daily. It gives the stock of unconfirmed items. Never append the full catalogue to Download:
+  about 30k rows x 55 columns a day reaches the 10M-cell limit in about a week.
+- **Storage:** keep it in Supabase (Pro, 8 GB included; whole database 219 MB, +30 MB/month), so other apps can use it.
+- **Cold room and freezers** keep their fixed schedule; the ranking is only for the other racks.
+- **Unfinished items** stay on the same person's list until confirmed in Retool.
+- **PINs:** coordinator (own hub) and admin only. An auxiliar's check-off needs none and counts for nothing; the next
+  day's Retool data decides.
 
 Checked the same day:
 - `ic_conf_events`: 166,074 rows, 22 sep – 7 dic, all from the "Download" tab through the Apps Script bridge.
@@ -37,6 +45,13 @@ Checked the same day:
   1,150 cold and frozen products are missing. It needs a new upload without the temperature filter.
 - **Rack weight test** (weight = priority² ÷ rack SKUs with stock; ambient racks; tier 0 + tier 1; 150 slots): covers
   12% (Zapopan) to 38% (Cumbres) of the priority SKUs. Tier 0 alone: 70–100%. With tier 1 the alert fires everywhere.
+- **Shelf life (customer min.), Monterrey:** <=5 days = 223 SKUs: 157 FyV (already daily), 48 Carnes, 18 Abarrotes
+  (Bimbo 12, Hygeia 5, Javier Marcos 1). On ambient racks, "tier 0 or <=5" gives the same list as tier 0 alone.
+  <=7 days = 219-569 abarrotes per hub; 150 slots cover 12-52%.
+- **By supplier (products <=7 days), 150 slots cover:** bread + dairy (Bimbo, Marinela, Hygeia, LALA, Alpura, Danone)
+  67-100%; drinks (Arca/FEMSA, GEPP, Penafiel) 46-89%. These sit together on racks, so they rank well. Suggested start: tier 0 +
+  bread + dairy (awaiting Jose). Supplier names differ by city: in CDMX/Guadalajara many are "Calii MTY", Arca is FEMSA in CDMX.
+- No confirmations have arrived since Dec 7 (checked Dec 15).
 - 20 of 504 recognised racks hold more than 100 SKUs with stock (9 in Zapopan), so few need splitting.
 
 ## 2026-12-11 — the hubs run on hand-built sheets; app parked until the sorting is done
