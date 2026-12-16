@@ -69,7 +69,7 @@ export interface LoadedInput {
   counts: { sorting: number; products: number; tiers: number; stock: number };
 }
 
-const toSortingRow = ([name, barcode, pasillo, estante, nivel, , temp]: SortingItem): SortingRow => ({
+export const toSortingRow = ([name, barcode, pasillo, estante, nivel, , temp]: SortingItem): SortingRow => ({
   name: String(name ?? ''),
   barcode: String(barcode ?? ''),
   pasillo: String(pasillo ?? ''),
@@ -78,7 +78,7 @@ const toSortingRow = ([name, barcode, pasillo, estante, nivel, , temp]: SortingI
   temp: String(temp ?? ''),
 });
 
-const toProduct = (p: MvProduct): Product => ({
+export const toProduct = (p: MvProduct): Product => ({
   sku: p.sku,
   name: p.name,
   barcode: p.barcode,

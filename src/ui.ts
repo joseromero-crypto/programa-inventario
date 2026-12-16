@@ -138,3 +138,33 @@ export function loadBar(load: number, capacity: number): string {
   const pct = capacity > 0 ? Math.min(100, (load / capacity) * 100) : load > 0 ? 100 : 0;
   return `<span class="ic-bar${over ? ' is-over' : ''}" role="img" aria-label="${esc(`${Math.round(load)} de ${Math.round(capacity)}`)}"><span style="width:${pct.toFixed(1)}%"></span></span>`;
 }
+
+/** A yes/no question in the app's own modal (the back button waits for the answer). */
+export function confirmDialog(o: { title: string; text: string; confirm: string; cancel: string }): Promise<boolean> {
+  return new Promise((resolve) => {
+    const bg = document.createElement('div');
+    bg.className = 'c-modal-bg is-open';
+    bg.innerHTML = `
+      <div class="c-modal ic-modal" role="dialog" aria-modal="true" aria-labelledby="ic-confirm-title">
+        <h2 class="c-h2" id="ic-confirm-title">${esc(o.title)}</h2>
+        <p>${esc(o.text)}</p>
+        <div class="c-modal-actions">
+          <button type="button" class="c-btn c-btn--outline" data-yes>${esc(o.confirm)}</button>
+          <button type="button" class="c-btn c-btn--ink" data-no>${esc(o.cancel)}</button>
+        </div>
+      </div>`;
+    const close = (v: boolean) => {
+      bg.remove();
+      document.removeEventListener('keydown', onKey);
+      resolve(v);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') close(false);
+    };
+    document.addEventListener('keydown', onKey);
+    bg.querySelector('[data-yes]')!.addEventListener('click', () => close(true));
+    bg.querySelector('[data-no]')!.addEventListener('click', () => close(false));
+    document.body.appendChild(bg);
+    bg.querySelector<HTMLElement>('[data-no]')!.focus();
+  });
+}

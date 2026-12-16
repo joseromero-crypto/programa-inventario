@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { handleAdmin, type AdminDeps } from '../supabase/functions/_shared/admin_handler';
 import { hashPin, pinMatches } from '../supabase/functions/_shared/auth';
 import { parseConfigRequest } from '../supabase/functions/_shared/config_admin';
-import { setCodeKind, specialCodes } from '../src/lib/config/codes';
+import { setCodeKind, specialCodes, untyped } from '../src/lib/config/codes';
 import { evaluate, priorityBase, ruleText, search, signature } from '../src/lib/priority/view';
 import { CONTRY_RULES, contryInput } from './generator/helpers';
 
@@ -95,6 +95,9 @@ describe('special codes', () => {
     const typed = setCodeKind(CONTRY_RULES, 'G}', 'freezer');
     expect(specialCodes(input, typed).find((c) => c.code === 'G}')).toMatchObject({ kind: 'freezer', hasRule: true });
     expect(new Set(typed.map((r) => r.priority)).size).toBe(typed.length);
+    expect(untyped(specialCodes(input, typed)).map((c) => c.code).sort()).toEqual(['0', '|']);
+    const cold = { code: 'LACTEOS', kind: 'shelf_aisle' as const, hasRule: false, products: 3, frozen: 0, coldRoom: 3, racks: 1 };
+    expect(untyped([cold, { ...cold, code: 'C2', coldRoom: 2 }]).map((c) => c.code)).toEqual(['C2']); // all cold room by category: no type needed
     expect(setCodeKind(typed, 'G}', 'shelf_aisle')).toEqual(CONTRY_RULES);
   });
 });

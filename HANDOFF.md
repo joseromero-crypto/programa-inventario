@@ -8,14 +8,15 @@ Generator details: `src/generator/README.md`.
 seeded, weekly capacities unchanged, anon can't read PINs or write, a wrong PIN gets 401, and the new screens load the live data.
 Saving with the real admin PIN has not been tried yet. 169 tests pass, build green.
 
-**Left for Jose**
-1. Push from GitHub Desktop soon: until then the app online doesn't know the new cold-room rule and would count frozen Carnes as
-   cold room. Don't generate drafts from it before the push.
-2. Then generate new drafts. Saved plans are not changed (Contry's old draft keeps its old layers).
+Jose pushed phase 1 the same day. **Left for Jose:** push again (the all-hubs view below), then generate new drafts.
+Saved plans are not changed (Contry's old draft keeps its old layers).
 
 **What's new**
 - **Lista de prioridad** (per hub, admin PIN): rules, hand-picked/excluded SKUs and racks, live SKUs/Estantes tabs, copy to other hubs. Starting rules are rows in `ic_priority_rules`.
 - **Configuración**: capacity per person and weekday, days of the week, special codes, location rules, hub PIN.
+- **Configuración de hubs** (main menu › Administración, asked by Jose): every hub in one table (capacity, priority rules and days, codes
+  without a type, PIN), and a hub selector on top of Configuración and Lista de prioridad. Switching with unsaved changes asks first.
+  Inside a hub the two screens have no selector, for coordinators. Codes whose products all go to the cold room by category aren't counted.
 - **Plan**: priority racks every week, cold room in two halves, the "SKUs con prioridad muy separados" alert.
 - **Locations**: Carnes not frozen = cold room in any aisle; codes with no rule are aisles with their own racks. No more "Sin identificar".
 - **Condesa:** B1–B4 are room-temperature aisles (247 products) and B01–B10 are freezers. The old rule joined them; 0011 separates them.

@@ -39,6 +39,9 @@ export function specialCodes(input: Pick<GeneratorInput, 'sorting' | 'products'>
   return [...out.values()].map(({ estantes, ...c }) => ({ ...c, racks: estantes.size })).sort((a, b) => b.products - a.products || (a.code < b.code ? -1 : 1));
 }
 
+/** Codes still waiting for a type. One whose products all go to the cold room by category needs none. */
+export const untyped = (codes: SpecialCode[]): SpecialCode[] => codes.filter((c) => !c.hasRule && c.coldRoom < c.products);
+
 /** The hub's rules after giving a special code a type. An aisle is what a code is without a rule. */
 export function setCodeKind(rules: LocationRule[], code: string, kind: LocationKind): LocationRule[] {
   const regex = exactCodeRegex(code);

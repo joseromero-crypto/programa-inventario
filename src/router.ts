@@ -7,8 +7,10 @@ export type View =
   | { name: 'fuentes'; hub?: HubRef }
   | { name: 'plan'; hub: HubRef }
   | { name: 'ruta'; hub: HubRef }
-  | { name: 'prioridades'; hub: HubRef }
-  | { name: 'configuracion'; hub: HubRef }
+  | { name: 'hubsConfig' }
+  /** admin: opened from Configuración de hubs, with the hub selector on top. */
+  | { name: 'prioridades'; hub: HubRef; admin?: boolean }
+  | { name: 'configuracion'; hub: HubRef; admin?: boolean }
   | { name: 'seguimiento'; hub: HubRef };
 
 /** A history entry: the view plus its position, so a blocked back/forward can be undone exactly. */
@@ -45,6 +47,14 @@ export function startRouter(r: Renderer): void {
 export function go(view: View): void {
   current = { view, i: current.i + 1 };
   history.pushState(current, '');
+  window.scrollTo(0, 0);
+  render(view);
+}
+
+/** Changes the view in place: back goes to wherever this entry came from. */
+export function replace(view: View): void {
+  current = { view, i: current.i };
+  history.replaceState(current, '');
   window.scrollTo(0, 0);
   render(view);
 }

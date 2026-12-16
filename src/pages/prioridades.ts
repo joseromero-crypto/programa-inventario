@@ -10,6 +10,7 @@ import { weekdayOf } from '../lib/dayLabel';
 import { supabase } from '../lib/supabase';
 import type { HubRef } from '../router';
 import { errorBox, esc, fmtInt, header, loadBar, pinDialog, toast } from '../ui';
+import { ADMIN_TITLE, mountHubSwitch } from './hubSwitch';
 import { priorityAlert } from './priorityParts';
 
 const PAGE = 200;
@@ -29,13 +30,16 @@ interface State {
 
 const plural = (n: number, one: string, many: string) => `${fmtInt(n)} ${n === 1 ? one : many}`;
 
-export async function renderPrioridades(root: HTMLElement, hub: HubRef): Promise<void> {
+export async function renderPrioridades(root: HTMLElement, hub: HubRef, admin = false): Promise<void> {
   root.innerHTML = `
     <main class="c-page c-page--wide">
-      ${header({ title: 'Lista de prioridad', sub: hub.display_name, back: hub.display_name })}
+      ${header({ title: 'Lista de prioridad', sub: admin ? undefined : hub.display_name, back: admin ? ADMIN_TITLE : hub.display_name })}
+      ${admin ? '<div data-switch></div>' : ''}
       <div id="prio"><div class="c-skeleton" style="height:420px"></div></div>
     </main>`;
   const box = root.querySelector<HTMLElement>('#prio')!;
+  let unsaved = () => false;
+  if (admin) mountHubSwitch(root.querySelector<HTMLElement>('[data-switch]')!, 'prioridades', hub, () => unsaved());
   try {
     const loaded = await loadGeneratorInput(hub.hub_slug);
     if (!box.isConnected) return;
@@ -47,6 +51,7 @@ export async function renderPrioridades(root: HTMLElement, hub: HubRef): Promise
         <section class="ic-prio-side" id="prio-sel" aria-label="Selección"></section>
         <section class="ic-prio-main" id="prio-out" aria-label="Lista" aria-live="polite"></section>
       </div>`;
+    unsaved = () => dirty(st);
     wire(box, st);
     paintSelection(box, st);
     paintResult(box, st);

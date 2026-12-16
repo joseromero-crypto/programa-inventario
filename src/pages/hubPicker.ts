@@ -21,12 +21,13 @@ export async function renderHubPicker(root: HTMLElement): Promise<void> {
       : '<div class="c-empty">No hay hubs activos.</div>'}
     <section class="ic-section">
       <h2 class="c-label">Administración</h2>
-      <nav class="c-list">${navRow('Fuentes de datos', 'data-action="fuentes"')}</nav>
+      <nav class="c-list">${navRow('Configuración de hubs', 'data-action="hubs-config"')}${navRow('Fuentes de datos', 'data-action="fuentes"')}</nav>
     </section>`);
 
   root.querySelectorAll<HTMLButtonElement>('[data-hub]').forEach((b) => b.addEventListener('click', () => {
     const h = hubs.find((x) => x.hub_slug === b.dataset.hub)!;
     go({ name: 'hub', hub: { hub_slug: h.hub_slug, display_name: h.display_name } });
   }));
+  root.querySelector('[data-action="hubs-config"]')?.addEventListener('click', () => go({ name: 'hubsConfig' }));
   root.querySelector('[data-action="fuentes"]')?.addEventListener('click', () => go({ name: 'fuentes' }));
 }

@@ -9,6 +9,7 @@ import { weekdayOf } from '../lib/dayLabel';
 import { formatDateTime } from '../lib/time';
 import type { HubRef } from '../router';
 import { errorBox, esc, fmtInt, header, pinDialog, toast } from '../ui';
+import { ADMIN_TITLE, mountHubSwitch } from './hubSwitch';
 
 const WEEK = [1, 2, 3, 4, 5, 6, 7];
 const MAX_SKUS = 2000;
@@ -39,13 +40,16 @@ interface State {
 const scheduleSig = (st: Pick<State, 'caps' | 'days'>) => JSON.stringify([[...st.caps], st.days]);
 const cap1 = (s: string) => s.replace(/^./, (x) => x.toUpperCase());
 
-export async function renderConfiguracion(root: HTMLElement, hub: HubRef): Promise<void> {
+export async function renderConfiguracion(root: HTMLElement, hub: HubRef, admin = false): Promise<void> {
   root.innerHTML = `
     <main class="c-page c-page--wide">
-      ${header({ title: 'Configuración', sub: hub.display_name, back: hub.display_name })}
+      ${header({ title: 'Configuración', sub: admin ? undefined : hub.display_name, back: admin ? ADMIN_TITLE : hub.display_name })}
+      ${admin ? '<div data-switch></div>' : ''}
       <div class="ic-stack" id="config"><div class="c-skeleton" style="height:320px"></div><div class="c-skeleton" style="height:320px"></div></div>
     </main>`;
   const box = root.querySelector<HTMLElement>('#config')!;
+  let unsaved = () => false;
+  if (admin) mountHubSwitch(root.querySelector<HTMLElement>('[data-switch]')!, 'configuracion', hub, () => unsaved());
   try {
     const [loaded, pins] = await Promise.all([loadGeneratorInput(hub.hub_slug), fetchPinStatus()]);
     if (!box.isConnected) return;
@@ -59,6 +63,7 @@ export async function renderConfiguracion(root: HTMLElement, hub: HubRef): Promi
     };
     st.savedSchedule = scheduleSig(st);
     box.innerHTML = `<section class="c-card ic-card" id="cfg-schedule"></section><section class="c-card ic-card" id="cfg-rules"></section><section class="c-card ic-card" id="cfg-pin"></section>`;
+    unsaved = () => scheduleSig(st) !== st.savedSchedule || JSON.stringify(st.rules) !== st.savedRules;
     wire(box, st);
     paintSchedule(box, st);
     paintRules(box, st);
