@@ -1,5 +1,7 @@
 // Reads saved plans (anon may SELECT ic_plans / ic_slots / ic_slot_units) and writes through ic-admin.
-import type { RoleKey } from '../../generator/types';
+import type { PriorityPick, PriorityRule, RoleKey } from '../../generator/types';
+import type { LocationRule } from '../locationRules';
+import type { ConfigAction } from '../../../supabase/functions/_shared/config_admin';
 import type { AdminAction, DraftPayload } from '../../../supabase/functions/_shared/plan_admin';
 import { supabase } from '../supabase';
 import type { CloseResult } from '../../../supabase/functions/_shared/week_close';
@@ -96,7 +98,7 @@ export class AdminError extends Error {
   }
 }
 
-async function admin<T>(pin: string, body: AdminAction): Promise<T> {
+async function admin<T>(pin: string, body: AdminAction | ConfigAction): Promise<T> {
   const url = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/ic-admin`;
   let res: Response;
   try {
@@ -112,6 +114,24 @@ async function admin<T>(pin: string, body: AdminAction): Promise<T> {
 export const saveDraft = (pin: string, plan: DraftPayload) => admin<{ plan_id: number; cycle_no: number; slots: number; units: number; replaced_drafts: number }>(pin, { action: 'save_draft', plan });
 export const moveUnit = (pin: string, plan_id: number, slot_unit_id: number, day: string, role: RoleKey) => admin<{ ok: true; unit_key: string }>(pin, { action: 'move', plan_id, slot_unit_id, day, role });
 export const activatePlan = (pin: string, plan_id: number) => admin<{ ok: true; previous_plan: number | null }>(pin, { action: 'activate', plan_id });
+
+// ───────────── configuration (admin PIN; the schedule also with the hub's own PIN) ─────────────
+
+export const savePriorities = (pin: string, hub_slug: string, rules: PriorityRule[], picks: PriorityPick[]) =>
+  admin<{ ok: true }>(pin, { action: 'save_priorities', hub_slug, rules: rules.map((r) => ({ level: r.level, tiers: r.tiers, max_days: r.maxDays, suppliers: r.suppliers })), picks });
+export const copyPriorities = (pin: string, hub_slug: string, to: string[]) => admin<{ ok: true }>(pin, { action: 'copy_priorities', hub_slug, to });
+export const saveSchedule = (pin: string, hub_slug: string, s: Omit<Extract<ConfigAction, { action: 'save_schedule' }>, 'action' | 'hub_slug'>) =>
+  admin<{ ok: true }>(pin, { action: 'save_schedule', hub_slug, ...s });
+export const saveLocationRules = (pin: string, hub_slug: string, rules: LocationRule[]) =>
+  admin<{ ok: true }>(pin, { action: 'save_location_rules', hub_slug, rules: rules.map((r) => ({ priority: r.priority, match_regex: r.match_regex, normalize_to: r.normalize_to, kind: r.kind, group_label: r.group_label, note: r.note ?? null, active: r.active, category: r.category ?? null })) });
+export const setHubPin = (pin: string, hub_slug: string, value: string | null) => admin<{ ok: true }>(pin, { action: 'set_hub_pin', hub_slug, pin: value });
+
+/** hub_slug → when its coordinator PIN was set. Hubs without one are absent. */
+export async function fetchPinStatus(): Promise<Record<string, string>> {
+  const { data, error } = await supabase.rpc('ic_hub_pin_status');
+  if (error) throw new Error(error.message);
+  return data as Record<string, string>;
+}
 
 // ───────────── weekly close (ic-admin computes and applies; the PIN is asked each time) ─────────────
 

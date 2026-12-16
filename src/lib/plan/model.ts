@@ -84,7 +84,7 @@ export function toDraftPayload(plan: Plan, walkingOrder: string[], params: Recor
           load: r2(i.load),
           sku_count: i.count,
           loose_count: r2(i.looseCount),
-          positive_est: r2(u.positiveEst),
+          positive_est: r2(i.positiveEst ?? u.positiveEst),
           walk_rank: rank.get(i.unitKey)!,
         };
       }),
@@ -149,6 +149,8 @@ export const freezerGroup = (globalWeek: number): 'A' | 'B' => (globalWeek % 2 =
 export function unitTags(u: Pick<ViewUnit, 'layer' | 'unitKind' | 'looseCount' | 'moved'>, globalWeek: number): string[] {
   const tags: string[] = [];
   switch (u.layer) {
+    case 'priority': tags.push('prioridad semanal'); break;
+    case 'cold_room': break; // the location kind already says it
     case 'tier0': tags.push('tier 0'); break;
     case 'freezer': tags.push(`congeladores grupo ${freezerGroup(globalWeek)}`); break;
     case 'tier_weekly': tags.push('tiers semanales'); break;

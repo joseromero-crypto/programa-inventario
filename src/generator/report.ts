@@ -4,11 +4,10 @@ import { aisleJumps } from './order';
 import type { FreezerSplit } from './layers/freezers';
 import { coveragePhrase, type HighRotation } from './layers/highRotation';
 import type { Section } from './layers/rotation';
-import type { Tier0Route } from './layers/tier0';
-import type { ExceptionCode, HubConfig, Layer, LayerSummary, LoadReport, PlanException, Role, RoleLoad, Slot, TierCoverage, Unit } from './types';
+import type { ExceptionCode, HubConfig, Layer, LayerSummary, LoadReport, PlanException, PriorityReport, Role, RoleLoad, Slot, TierCoverage, Unit } from './types';
 
-const LAYERS: Layer[] = ['tier0', 'freezer', 'rotation', 'tier_weekly', 'unidentified'];
-const CODES: ExceptionCode[] = ['NO_POSITION', 'AISLE_ONLY', 'UNKNOWN_CODE', 'FROZEN_NO_FREEZER', 'NOT_IN_MV', 'DUP_POSITION'];
+const LAYERS: Layer[] = ['priority', 'cold_room', 'freezer', 'rotation', 'tier_weekly'];
+const CODES: ExceptionCode[] = ['NO_POSITION', 'AISLE_ONLY', 'UNKNOWN_CODE', 'FROZEN_NO_FREEZER', 'NOT_IN_MV', 'DUP_POSITION', 'IGNORED_CODE'];
 
 export interface ReportInput {
   hub: HubConfig;
@@ -17,13 +16,14 @@ export interface ReportInput {
   units: Unit[];
   exceptions: PlanException[];
   matching: LoadReport['matching'];
-  route: Tier0Route;
+  specialCodes: { codes: string[]; skus: number };
+  weekly: Unit[]; // priority racks and the cold room halves, visited every week
+  priority: PriorityReport;
   freezers: FreezerSplit;
   high: HighRotation;
   spare: number; // cycle capacity left after layers 1–3 (negative = overload)
   candidates: Unit[]; // rotation candidates before layer 4
   sections: Section[];
-  ownerWeekly: number;
 }
 
 const r0 = (n: number) => Math.round(n);
@@ -63,7 +63,6 @@ export function buildReport(x: ReportInput): LoadReport {
   const exceptions = Object.fromEntries(CODES.map((c) => [c, 0])) as Record<ExceptionCode, number>;
   for (const e of x.exceptions) exceptions[e.code]++;
 
-  const unidentified = x.units.filter((u) => u.kind === 'unidentified');
   // Overload is a hub-level shortfall. Per-role overs (shelves are never split) show in roles[].
   const over = Math.max(0, Math.round(cycleLoad - cycleCapacity));
   const fix = over > 0 ? smallestFix(over, x, roles) : null;
@@ -71,13 +70,15 @@ export function buildReport(x: ReportInput): LoadReport {
   const leftoverWeekly = Math.max(0, x.spare) / W;
 
   const messages: string[] = [];
-  messages.push(`Tier 0: ${x.route.covered} de ${x.route.tier0Skus} SKUs en la ruta semanal` + (x.route.uncovered.length ? ` (${x.route.uncovered.length} estantes no caben y quedan en la rotación mensual).` : '.'));
+  const [l1, l2] = [1, 2].map((n) => x.priority.levels.find((l) => l.level === n)!) as [PriorityReport['levels'][number], PriorityReport['levels'][number]];
+  if (l1.total + l2.total + x.priority.racks.length === 0) messages.push('Prioridad semanal: la lista del hub está vacía. Todo se confirma una vez por ciclo.');
+  else messages.push(`Prioridad semanal: ${x.priority.racks.length} estantes cubren ${l1.covered} de ${l1.total} SKUs de nivel 1` + (l2.total ? ` y ${l2.covered} de ${l2.total} de nivel 2` : '') + ' cada semana.');
   if (!x.hub.weeklyTiers) messages.push('Tiers semanales: apagado (opción por hub). Toda la capacidad va a la rotación mensual en orden físico.');
   else messages.push(`Capacidad sobrante para tiers semanales: ${fmt(leftoverWeekly)} SKUs por semana → ${coveragePhrase(x.high.coverage)}.`);
   if (x.high.units.length) messages.push(`Estantes de tiers semanales: ${fmt(x.high.usefulSkus)} SKUs útiles de ${fmt(x.high.totalSkus)} SKUs totales.`);
   if (x.hub.weeklyTiers && !x.high.coverage.some((c: TierCoverage) => c.total > 0 && c.coveredWeekly >= c.total) && over === 0)
     messages.push('Casi no hay capacidad para tiers semanales. Opciones: subir la capacidad de los líderes (240 → 300) o tier 1 cada 2 semanas.');
-  if (unidentified.length) messages.push(`Ubicaciones sin identificar: ${fmt(sum(unidentified.map((u) => u.count)))} SKUs en ${unidentified.length} códigos (bloque extra del aux. de inventarios).`);
+  if (x.specialCodes.codes.length) messages.push(`Códigos especiales: ${fmt(x.specialCodes.skus)} SKUs en ${x.specialCodes.codes.length} códigos sin regla, planeados como pasillos. Su tipo se cambia en Configuración.`);
   if (x.matching.barcode > 0)
     messages.push(`${fmt(x.matching.barcode)} productos se encontraron solo por código de barras: su nombre en el sorting no coincide con Masterview.`);
   if (x.matching.none > 0) messages.push(`${fmt(x.matching.none)} productos del sorting no están en Masterview (ni por nombre ni por código de barras).`);
@@ -93,10 +94,10 @@ export function buildReport(x: ReportInput): LoadReport {
     cycleLoad,
     layers,
     roles,
-    tier0: { skus: x.route.tier0Skus, covered: x.route.covered, uncoveredShelves: x.route.uncovered.map((u) => u.key), budget: x.route.budget },
+    priority: x.priority,
     freezers: { a: x.freezers.a.map((u) => u.key), b: x.freezers.b.map((u) => u.key), kg: x.freezers.kg, pz: x.freezers.pz },
     weekly: { leftoverBeforeTiers: leftoverWeekly, tierCoverage: x.high.coverage, usefulSkus: x.high.usefulSkus, totalSkus: x.high.totalSkus },
-    unidentified: { codes: unidentified.length, skus: sum(unidentified.map((u) => u.count)) },
+    specialCodes: x.specialCodes,
     exceptions,
     matching: x.matching,
     aisleJumps: aisleJumpsList,
@@ -126,9 +127,9 @@ function smallestFix(over: number, x: ReportInput, roles: RoleLoad[]): string {
 /** Fewest weeks (below cycle_weeks) the full cycle would fit in: weekly layers every week + rotation once. */
 function fitsIn(x: ReportInput): number | null {
   const weeklyCap = sum(x.roles.map((r) => r.weeklyCapacity));
-  const tier0 = sum(x.route.units.map((u) => u.load));
+  const weekly = sum(x.weekly.map((u) => u.load));
   const freezerAvg = (sum(x.freezers.a.map((u) => u.load)) + sum(x.freezers.b.map((u) => u.load))) / 2;
   const rotation = sum(x.candidates.map((u) => u.load));
-  for (let w = 1; w < x.hub.cycleWeeks; w++) if (w * (tier0 + freezerAvg) + rotation <= w * weeklyCap) return w;
+  for (let w = 1; w < x.hub.cycleWeeks; w++) if (w * (weekly + freezerAvg) + rotation <= w * weeklyCap) return w;
   return null;
 }

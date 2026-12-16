@@ -4,22 +4,25 @@ import { generate } from '../generator';
 import type { ExceptionCode, Layer, RoleKey } from '../generator/types';
 import { syncServerNow } from '../lib/sources/clock';
 import { fetchHubConfig, loadGeneratorInput, type HubConfigRow, type RoleRow } from '../lib/plan/inputs';
-import { slotTotals, toDraftPayload, viewFromPayload, type ExceptionRow, type ViewPlan, type ViewSlot, type ViewUnit } from '../lib/plan/model';
+import { slotTotals, toDraftPayload, viewFromPayload, type ExceptionRow, type StoredReport, type ViewPlan, type ViewSlot, type ViewUnit } from '../lib/plan/model';
 import { activatePlan, fetchPlan, fetchPlanHeads, moveUnit, saveDraft } from '../lib/plan/store';
-import { cycleName, dayInWeek, dayName, momentName } from '../lib/dayLabel';
+import { cycleName, dayInWeek, dayName, momentName, weekdayOf } from '../lib/dayLabel';
 import type { DraftPayload } from '../../supabase/functions/_shared/plan_admin';
 import type { HubRef } from '../router';
 import { mountClose } from './planClose';
+import { priorityAlert } from './priorityParts';
 import { errorBox, esc, fmtInt, header, loadBar, pinDialog, toast } from '../ui';
 
 const LAYER_LABEL: Record<Layer, string> = {
+  priority: 'Prioridad',
+  cold_room: 'Frescos',
   tier0: 'Tier 0',
   freezer: 'Congeladores',
   tier_weekly: 'Tiers semanales',
   rotation: 'Rotación mensual',
   unidentified: 'Sin identificar',
 };
-const LAYER_ORDER: Layer[] = ['tier0', 'freezer', 'tier_weekly', 'rotation', 'unidentified'];
+const LAYER_ORDER: Layer[] = ['priority', 'cold_room', 'tier0', 'freezer', 'tier_weekly', 'rotation', 'unidentified'];
 
 const EXC_LABEL: Record<ExceptionCode, string> = {
   AISLE_ONLY: 'Solo pasillo (se confirman al visitar el pasillo)',
@@ -28,6 +31,7 @@ const EXC_LABEL: Record<ExceptionCode, string> = {
   FROZEN_NO_FREEZER: 'Congelado sin congelador',
   NOT_IN_MV: 'No está en Masterview',
   DUP_POSITION: 'Posición duplicada',
+  IGNORED_CODE: 'Código marcado como ignorar',
 };
 const EXC_ROWS_SHOWN = 300;
 
@@ -157,11 +161,25 @@ function planBody(p: ViewPlan, st: State): string {
       ${stat('Ubicaciones', fmtInt(locations))}
       ${stat('Excepciones', fmtInt(excTotal))}
     </div>
+    ${priorityCard(report.priority)}
     ${rolesCard(p, st)}
     ${report.messages?.length ? `<section class="c-card ic-card"><h2 class="ic-subhead">Reporte de carga</h2><ul class="ic-msgs">${report.messages.map((m) => `<li>${esc(m)}</li>`).join('')}</ul></section>` : ''}
     ${weekGrid(p, st)}
     ${p.id !== null ? '<div id="plan-close"></div>' : ''}
     ${exceptionsPanel(report.exceptionList ?? [])}`;
+}
+
+/** The weekly priority racks of the plan and the alert. Plans saved before the list existed have none. */
+function priorityCard(p: StoredReport['priority']): string {
+  if (!p || (p.racks.length === 0 && !p.alert)) return '';
+  const rows = p.days.map((d) => `
+    <div class="ic-role">
+      <div class="c-between"><b>${esc(weekdayOf(d.dow))}</b><span class="c-num ic-nowrap">${r0(d.used)} / ${r0(d.capacity)} lugares</span></div>
+      ${loadBar(d.used, d.capacity * 1.05)}
+      <div class="ic-units">${p.racks.filter((r) => r.days.includes(d.dow)).map((r) => `<span class="ic-unit" title="${esc(`${r.key}: ${r.level1 + r.level2} con prioridad de ${Math.round(r.load)} con stock`)}">${esc(r.key)}</span>`).join('') || '<span class="ic-muted ic-small">Sin estantes</span>'}</div>
+    </div>`).join('');
+  const levels = p.levels.filter((l) => l.total > 0).map((l) => `<span class="ic-nowrap">${fmtInt(l.covered)} de ${fmtInt(l.total)} SKUs de nivel ${l.level}</span>`).join(' · ');
+  return `<section class="c-card ic-card"><h2 class="ic-subhead">Prioridad de cada semana</h2>${levels ? `<p class="c-help c-num">${levels}</p>` : ''}<div class="ic-roles">${rows}</div></section>${priorityAlert(p.alert)}`;
 }
 
 const stat = (label: string, value: string) => `<div class="c-stat"><span class="c-stat-label">${esc(label)}</span><span class="c-stat-value">${value}</span></div>`;
@@ -378,6 +396,7 @@ async function onMove(box: HTMLElement, st: State, chip: HTMLButtonElement): Pro
       <select class="c-select c-select--sm" name="role">${roles.map((k) => `<option value="${k}"${k === fromRole ? ' selected' : ''}>${esc(roleLabel(st, k))}</option>`).join('')}</select></label>`;
   const done = await pinDialog({
     title: 'Mover ubicación',
+    pinLabel: 'PIN del hub o de administración',
     text: 'Se mueve solo esta visita; las otras semanas no cambian.',
     confirm: 'Mover',
     fieldsHtml: fields,

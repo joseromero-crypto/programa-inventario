@@ -1,5 +1,5 @@
-Phase 1: pure plan generator (no I/O, deterministic, unit-tested). Rules: `docs/inventarioConf-hub-rules.md`
-(wins over the v1 plan where they differ), spec section 4.
+Pure plan generator (no I/O, deterministic, unit-tested). Rules: `docs/inventarioConf-app-spec.md` sections 2–4
+(wins), then `docs/inventarioConf-hub-rules.md`.
 
 ## Entry point
 
@@ -8,7 +8,7 @@ dates come from `cycleStart` / `anchorMonday` through `src/lib/time.ts`.
 
 Input: hub config (city, workdays, `cycle_weeks`, `rotation_mode`, walking order, sizing basis), roles,
 location rules, sorting rows, Masterview products (sku, barcode, kg/pz, category), Masterview tier rows
-(`mv_product_city`), stock estimates, cycle start and the global week-1 Monday.
+(`mv_product_city`), stock estimates, the priority list (rules, hand picks, supplier and min. days), cycle start and the global week-1 Monday.
 
 Output: units (locations with SKU counts), slots (week, global week, day, role, capacity, ordered items
 tagged by layer, notes), exceptions, and the load report (with Spanish messages for the UI).
@@ -23,12 +23,12 @@ tagged by layer, notes), exceptions, and the load report (with Spanish messages 
 | `normalize.ts` | Sorting rows → locations + exceptions; FyV dropped |
 | `order.ts` | Walking order (Spanish alphabet by default), estante order, aisle jumps |
 | `cut.ts` | Contiguous cutting by load targets; used for sections, weeks and days |
-| `calendar.ts` | Slot board: capacity per day = weekly capacity ÷ the role's workdays |
-| `layers/tier0.ts` | Layer 1: cold room + shelves ranked by tier-0 SKUs, within budget |
+| `calendar.ts` | Slot board: capacity per weekday, and the days of aux_inv's tasks |
+| `layers/priority.ts` | Layer 1: rules → SKUs → ranked whole racks → priority days, and the "muy separados" alert |
+| `layers/coldRoom.ts` | The cold room in two halves, every week |
 | `layers/freezers.ts` | Layer 2: two halves balanced on kg and pz SKUs; A on odd global weeks |
 | `layers/rotation.ts` | Layer 3: `physical` sections per role, or `tier_order` weeks |
 | `layers/highRotation.ts` | Layer 4: tier 1, 2, … 5.1, 5.2 … shelves with spare capacity only |
-| `layers/unidentified.ts` | "Ubicaciones sin identificar" extra block |
 | `report.ts` | Load report, leftover message, overload + smallest fix, shorter-cycle hint |
 
 ## Decisions taken while building
@@ -39,9 +39,9 @@ tagged by layer, notes), exceptions, and the load report (with Spanish messages 
   (one barcode on a cookie and a gelato). Contry, 2026-11-11: 4,491 rows by name, 23 only by barcode, 5 not found
   (was 155 not found by barcode). The report counts each and names the barcode-only ones as a name mismatch.
 
-- **Locations.** A shelf is `aisle-estante` (`G-10`). Freezers and cold rooms are whole units; the cold room stays
-  as the halves the location rules give (Contry: Q and W), never split further. Codes without a rule become
-  `Sin identificar: <code>`.
+- **Locations.** A shelf is `aisle-estante` (`G-10`). Freezers are whole units. The cold room is every Carnes product
+  that isn't frozen, whatever its aisle, as `Frescos parte 1` / `parte 2` (half the load each, both list every SKU).
+  A code with no rule is an aisle with its own racks; similar codes are never merged.
 - **Sin estante.** A SKU with an aisle but no estante has no spot in Retool but sits on some shelf of that aisle, so it
   gets confirmed when the aisle's shelves are visited. It adds load (`looseCount`, spread over the aisle's shelves by
   their SKU count) but no stop of its own. Only an aisle with no shelves at all keeps one `G (sin estante)` stop.
@@ -50,8 +50,9 @@ tagged by layer, notes), exceptions, and the load report (with Spanish messages 
 - **Frozen SKUs** (temp below 0) that aren't in a freezer are `FROZEN_NO_FREEZER`, owned by aux_inv, noted on the
   first freezer day of week 1. They don't count as shelf load.
 - **Stock basis.** `positive` sizing: a SKU counts 1 with stock, 0 without, and the hub's ratio when unknown.
-- **Tier-0 budget** = aux_inv weekly capacity − the larger freezer half (editable via `tier0Budget`). Shelves that
-  don't fit stay in the monthly rotation and are listed in the report.
+- **Priority racks.** Weight = priority products² ÷ products with stock. Hand-picked racks first, then racks with any
+  level 1, then level 2. A rack that doesn't fit is skipped and the next is tried, up to 5% over the day. Only a rack
+  bigger than every day is split over the priority days. `priorityList()` is what the screen and `generate()` both use.
 - **Layer 4 cost.** A shelf visited weekly costs `load × (cycle_weeks − 1)` per cycle (it leaves the rotation).
   Within a tier, shelves that don't fit are skipped; the next tier is only tried once the current one is complete.
   Shelves go to aux_inv first (up to its smallest weekly free capacity), then lider_am, lider_pm, then the rest.

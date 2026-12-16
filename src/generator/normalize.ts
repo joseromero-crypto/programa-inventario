@@ -1,8 +1,9 @@
 // Sorting rows → plannable locations (units) + exceptions (spec 4.1, hub-rules 2.4). Pure.
 import { compileRules, matchCode, normalizeCode, type LocationRule } from '../lib/locationRules';
 import { buildMatcher, normalizeName, type MatchedBy } from './match';
+import { COLD_ROOM, splitColdRoom } from './layers/coldRoom';
 import { unitComparator } from './order';
-import type { PlanException, Product, SizingBasis, Sku, SortingRow, TierLookup, Unit, UnitKind } from './types';
+import type { PlanException, Product, SizingBasis, Sku, SortingRow, TempClass, TierLookup, Unit, UnitKind } from './types';
 
 export interface NormalizeInput {
   rules: LocationRule[];
@@ -17,6 +18,10 @@ export interface NormalizeInput {
 export interface Normalized {
   units: Unit[];
   exceptions: PlanException[];
+  /** Products with no location of their own: no position, frozen outside a freezer, sin estante, ignored code. */
+  unplaced: { sku: Sku; code: PlanException['code']; aisle: string | null }[];
+  /** Codes no rule matches: planned as aisles of their own. */
+  specialCodes: { codes: string[]; skus: number };
   positiveRatio: number;
   dropped: { fyv: number; ignored: number };
   /** How sorting rows (FyV excluded) were matched to Masterview. */
@@ -24,6 +29,16 @@ export interface Normalized {
 }
 
 export const isFrozen = (temp: string) => Number(String(temp).trim()) < 0;
+
+/** Below this (°C) a product is cold. Bread and others are stored as "24": room temperature. */
+const COLD_BELOW = 15;
+
+export function tempClass(temp: string): TempClass {
+  const t = String(temp ?? '').trim();
+  const n = t === '' ? NaN : Number(t);
+  if (Number.isNaN(n)) return 'ambient';
+  return n < 0 ? 'frozen' : n < COLD_BELOW ? 'cold' : 'ambient';
+}
 
 /** Share of distinct SKUs with a stock record whose last quantity was > 0. Used to size unknown SKUs. */
 export function positiveRatio(skus: (string | null)[], stock: Record<string, number>): number {
@@ -84,6 +99,9 @@ export function normalize(input: NormalizeInput): Normalized {
 
   const drafts = new Map<string, Draft>();
   const exceptions: PlanException[] = [];
+  const unplaced: Normalized['unplaced'] = [];
+  const special = new Map<string, Set<string>>();
+  let cold: Draft | null = null;
   const seen = new Set<string>();
   let ignored = 0;
 
@@ -97,6 +115,7 @@ export function normalize(input: NormalizeInput): Normalized {
       matchedBy: x.by,
       unit: x.product?.unit ?? null,
       category: x.product?.category ?? null,
+      temp: tempClass(x.r.temp),
       tier: sku !== null ? input.tiers(sku) : { tier0: false, sales: null, rank: null },
       positive: q === undefined ? ratio : q > 0 ? 1 : 0,
     };
@@ -105,12 +124,15 @@ export function normalize(input: NormalizeInput): Normalized {
     exceptions.push({ code, barcode: x.barcode, sku: x.product?.sku ?? null, name: String(x.r.name ?? '').trim(), rawPos, owner: 'aux_inv', unitKey, aisle });
   // aisle → its sin-estante rows (no stop of their own: they're confirmed with the aisle's shelves)
   const loose = new Map<string, { x: (typeof kept)[number]; rawPos: string }[]>();
-  const place = (x: (typeof kept)[number], key: string, kind: UnitKind, aisle: string, estante: string) => {
-    let d = drafts.get(key);
-    if (!d) drafts.set(key, (d = { key, kind, aisle, estante, skus: [], ids: new Set() }));
+  const put = (d: Draft, x: (typeof kept)[number]) => {
     if (d.ids.has(x.id)) return; // same SKU listed twice on one location
     d.ids.add(x.id);
     d.skus.push(toSku(x));
+  };
+  const place = (x: (typeof kept)[number], key: string, kind: UnitKind, aisle: string, estante: string) => {
+    let d = drafts.get(key);
+    if (!d) drafts.set(key, (d = { key, kind, aisle, estante, skus: [], ids: new Set() }));
+    put(d, x);
   };
 
   for (const x of kept) {
@@ -120,35 +142,43 @@ export function normalize(input: NormalizeInput): Normalized {
     const frozen = isFrozen(x.r.temp);
 
     if (code === '') {
-      exc(frozen ? 'FROZEN_NO_FREEZER' : 'NO_POSITION', x, '', null);
+      const c = frozen ? 'FROZEN_NO_FREEZER' : 'NO_POSITION';
+      exc(c, x, '', null);
+      unplaced.push({ sku: toSku(x), code: c, aisle: null });
       continue;
     }
-    const m = matchCode(code, compiled, x.product?.category ?? null);
+    const m = matchCode(code, compiled, x.product?.category ?? null, frozen);
     if (m?.kind === 'ignore') {
       ignored++;
+      exc('IGNORED_CODE', x, rawPos, null);
+      unplaced.push({ sku: toSku(x), code: 'IGNORED_CODE', aisle: null });
       continue;
     }
 
+    // A code with no rule is an aisle like any other: position C2-2-1 = aisle C2, rack 2, level 1.
+    const aisle = m?.unit_key ?? code;
+    if (m === null) (special.get(code) ?? special.set(code, new Set()).get(code)!).add(x.id);
     let key: string;
-    if (m === null) {
-      key = `Sin identificar: ${code}`;
-      place(x, key, 'unidentified', code, '');
-      exc('UNKNOWN_CODE', x, rawPos, key);
-    } else if (m.kind === 'freezer' || m.kind === 'cold_room') {
-      key = m.unit_key;
-      place(x, key, m.kind, code, '');
+    if (m?.kind === 'cold_room') {
+      key = COLD_ROOM;
+      cold ??= { key, kind: 'cold_room', aisle: key, estante: '', skus: [], ids: new Set() };
+      put(cold, x);
+    } else if (m?.kind === 'freezer') {
+      key = aisle;
+      place(x, key, 'freezer', code, '');
     } else if (frozen) {
       exc('FROZEN_NO_FREEZER', x, rawPos, null);
+      unplaced.push({ sku: toSku(x), code: 'FROZEN_NO_FREEZER', aisle: null });
       continue;
     } else if (estante === '') {
-      const list = loose.get(m.unit_key) ?? [];
+      const list = loose.get(aisle) ?? [];
       list.push({ x, rawPos });
-      loose.set(m.unit_key, list);
-      if (!x.product) exc('NOT_IN_MV', x, rawPos, null, m.unit_key);
+      loose.set(aisle, list);
+      if (!x.product) exc('NOT_IN_MV', x, rawPos, null, aisle);
       continue;
     } else {
-      key = `${m.unit_key}-${estante}`;
-      place(x, key, 'shelf', m.unit_key, estante);
+      key = `${aisle}-${estante}`;
+      place(x, key, 'shelf', aisle, estante);
     }
     if (!x.product) exc('NOT_IN_MV', x, rawPos, key);
     if (seen.has(x.id)) exc('DUP_POSITION', x, rawPos, key);
@@ -157,7 +187,7 @@ export function normalize(input: NormalizeInput): Normalized {
 
   // Sin-estante SKUs: spread over the aisle's shelves, by how many SKUs each shelf holds. A SKU that
   // also has a full position is already planned there. An aisle with no shelves keeps one stop.
-  const placed = new Set([...drafts.values()].flatMap((d) => [...d.ids]));
+  const placed = new Set([...drafts.values(), ...(cold ? [cold as Draft] : [])].flatMap((d) => [...d.ids]));
   const share = new Map<string, { count: number; positive: number }>();
   for (const [aisle, rows] of [...loose].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) {
     const fresh = rows.filter((r, i) => !placed.has(r.x.id) && rows.findIndex((q) => q.x.id === r.x.id) === i);
@@ -168,7 +198,10 @@ export function normalize(input: NormalizeInput): Normalized {
       for (const r of fresh) exc('AISLE_ONLY', r.x, r.rawPos, `${aisle} (sin estante)`, aisle);
       continue;
     }
-    for (const r of fresh) exc('AISLE_ONLY', r.x, r.rawPos, null, aisle);
+    for (const r of fresh) {
+      exc('AISLE_ONLY', r.x, r.rawPos, null, aisle);
+      unplaced.push({ sku: toSku(r.x), code: 'AISLE_ONLY', aisle });
+    }
     const total = shelves.reduce((s, d) => s + d.skus.length, 0);
     const pos = fresh.reduce((s, r) => s + toSku(r.x).positive, 0);
     for (const d of shelves) {
@@ -177,7 +210,11 @@ export function normalize(input: NormalizeInput): Normalized {
     }
   }
 
-  const units = [...drafts.values()].map((d) => finishUnit(d, input.sizingBasis, share.get(d.key))).sort(unitComparator(input.walkingOrder));
+  const units = [...drafts.values()].map((d) => finishUnit(d, input.sizingBasis, share.get(d.key)));
+  if (cold) units.push(...splitColdRoom(finishUnit(cold, input.sizingBasis)));
+  units.sort(unitComparator(input.walkingOrder));
+  const specialCodes = { codes: [...special.keys()].sort(), skus: [...special.values()].reduce((s, v) => s + v.size, 0) };
   exceptions.sort((a, b) => (a.code < b.code ? -1 : a.code > b.code ? 1 : 0) || (a.rawPos < b.rawPos ? -1 : a.rawPos > b.rawPos ? 1 : 0) || (a.barcode < b.barcode ? -1 : a.barcode > b.barcode ? 1 : 0));
-  return { units, exceptions, positiveRatio: ratio, dropped: { fyv: rows.length - kept.length, ignored }, matching };
+  unplaced.sort((a, b) => ((a.sku.sku ?? a.sku.name) < (b.sku.sku ?? b.sku.name) ? -1 : 1));
+  return { units, exceptions, unplaced, specialCodes, positiveRatio: ratio, dropped: { fyv: rows.length - kept.length, ignored }, matching };
 }

@@ -16,6 +16,9 @@ export interface CycleRef {
 
 const WEEKDAYS = ['lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo'];
 
+/** 'martes' for 2 (1 = Monday). */
+export const weekdayOf = (dow: number): string => WEEKDAYS[dow - 1] ?? '';
+
 /** 'martes' for a 'YYYY-MM-DD'. */
 export const weekdayName = (ymd: string): string => WEEKDAYS[isoWeekday(ymd) - 1]!;
 

@@ -45,11 +45,13 @@ export interface PinDialogOpts {
   confirm: string;
   /** Extra form fields above the PIN (e.g. the move target). */
   fieldsHtml?: string;
+  /** Which PIN the action takes. Default: the admin PIN. */
+  pinLabel?: string;
   /** Runs the action. Throw to show the message in the dialog and keep it open. The PIN is never kept. */
   run: (pin: string, modal: HTMLElement) => Promise<void>;
 }
 
-/** Asks for the admin PIN for one action. Resolves true when the action ran, false when cancelled. */
+/** Asks for the PIN for one action. Resolves true when the action ran, false when cancelled. */
 export function pinDialog(o: PinDialogOpts): Promise<boolean> {
   return new Promise((resolve) => {
     const bg = document.createElement('div');
@@ -60,7 +62,7 @@ export function pinDialog(o: PinDialogOpts): Promise<boolean> {
         <p>${esc(o.text)}</p>
         <div class="c-stack">
           ${o.fieldsHtml ?? ''}
-          <label class="c-field"><span class="c-label">PIN de administración</span>
+          <label class="c-field"><span class="c-label">${esc(o.pinLabel ?? 'PIN de administración')}</span>
             <input class="c-input c-input--sm" name="pin" type="password" inputmode="numeric" autocomplete="off" required></label>
           <p class="c-help is-error" data-error hidden></p>
         </div>

@@ -167,9 +167,28 @@ export function matchVisit(v: Visit, unitSkus: string[] | undefined, bySku: Map<
   return { ...base, status: 'pending', doneOn: null, awaitingData };
 }
 
+/** The cold room's halves list the same SKUs, and which half holds which isn't known. */
+const COLD_HALF = /^(Frescos) parte \d$/;
+
+/**
+ * A location confirmed over several days of a week (the cold room's halves, a rack split over two
+ * days) is judged on the running total: by the second day, both parts have to be confirmed.
+ */
+function runningTotals(visits: Visit[]): Visit[] {
+  const sum = new Map<string, number>();
+  const out = new Map<Visit, Visit>();
+  for (const v of [...visits].sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0))) {
+    const key = `${v.week}|${v.role}|${COLD_HALF.exec(v.unitKey)?.[1] ?? v.unitKey}`;
+    const total = (sum.get(key) ?? 0) + v.positiveEst;
+    sum.set(key, total);
+    out.set(v, total === v.positiveEst ? v : { ...v, positiveEst: total });
+  }
+  return visits.map((v) => out.get(v)!);
+}
+
 export function matchVisits(visits: Visit[], unitSkus: Map<string, string[]>, rows: ConfRow[], who: Who[], cfg: MatchConfig): Map<string | number, VisitResult> {
   const bySku = indexBySku(rows);
-  return new Map(visits.map((v) => [v.id, matchVisit(v, unitSkus.get(v.unitKey), bySku, who, cfg)]));
+  return new Map(runningTotals(visits).map((v) => [v.id, matchVisit(v, unitSkus.get(v.unitKey), bySku, who, cfg)]));
 }
 
 /** A visit counts as visited (done, late or by someone else). */
@@ -198,6 +217,7 @@ export function neverConfirmed(unitSkus: Map<string, string[]>, rows: ConfRow[],
   const confirmed = new Set(rows.filter((r) => r[1] >= from && r[1] <= to).map((r) => r[0]));
   const out = new Map<string, string[]>();
   for (const [key, skus] of unitSkus) {
+    if (COLD_HALF.test(key) && !key.endsWith('1')) continue; // listed once, under the first half
     const left = skus.filter((s) => !confirmed.has(s));
     if (left.length) out.set(key, left);
   }

@@ -3,7 +3,7 @@
 //   save_draft → ic_plan_save_draft, move → ic_plan_move, activate → ic_plan_activate.
 
 export const ROLE_KEYS = ['aux_inv', 'lider_am', 'lider_pm', 'aux_rec', 'aux_cal'] as const;
-export const LAYERS = ['tier0', 'freezer', 'rotation', 'tier_weekly', 'unidentified'] as const;
+export const LAYERS = ['priority', 'cold_room', 'tier0', 'freezer', 'rotation', 'tier_weekly', 'unidentified'] as const;
 export const UNIT_KINDS = ['shelf', 'aisle_only', 'freezer', 'cold_room', 'unidentified'] as const;
 export const MAX_SLOTS = 600;
 export const MAX_ITEMS = 6000;
@@ -212,6 +212,8 @@ const SQL_ERRORS: Record<string, [number, string]> = {
   IC_NO_WEEK: [400, 'El plan no tiene esa semana.'],
   IC_WEEK_NOT_OVER: [409, 'La semana todavía no termina.'],
   IC_LOCKED: [409, 'El cierre intentó cambiar una semana que ya empezó. No se guardó nada; prepara el cierre de nuevo.'],
+  IC_NO_CAPACITY: [400, 'Nadie tiene capacidad ningún día. Escribe al menos una.'],
+  IC_SAME_HUB: [400, 'No se puede copiar un hub sobre sí mismo.'],
   IC_RANGE: [400, 'Rango de fechas inválido.'],
 };
 

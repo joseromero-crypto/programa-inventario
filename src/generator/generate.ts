@@ -1,20 +1,38 @@
 // The plan generator: one pure, deterministic function. Same input → same plan.
-// Layers are filled in order (hub-rules 2): tier 0 → freezers → monthly rotation, and layer 4
-// (high-rotation tiers) only takes capacity the first three leave free.
-import { buildSlots, packSequential, planRoles, roleWeekSlots, slack } from './calendar';
+// aux_inv's week is fixed (spec section 2): priority racks, the cold room in two halves, half the
+// freezers. Everything else is covered once per cycle by the monthly rotation, which also fills
+// aux_inv's free slots. Layer 4 (weekly tiers) stays an option, off by default.
+import { addItem, buildSlots, dayCapacity, packSequential, planRoles, roleWeekSlots, slack, taskDays, workdaysOf } from './calendar';
 import { freezerHalfFor, splitFreezers } from './layers/freezers';
 import { selectHighRotation } from './layers/highRotation';
+import { buildPriority, priorityReport, type PriorityList } from './layers/priority';
 import { rotatePhysical, rotateTierOrder, type Section } from './layers/rotation';
-import { buildTier0Route } from './layers/tier0';
-import { buildUnidentifiedSlot } from './layers/unidentified';
-import { normalize } from './normalize';
+import { normalize, type Normalized } from './normalize';
 import { unitComparator } from './order';
 import { buildReport } from './report';
 import { tierSource } from './tiers';
-import type { GeneratorInput, Plan, RoleKey, Slot, Unit } from './types';
+import { isoWeekday } from '../lib/time';
+import type { GeneratorInput, HubConfig, Plan, PriorityInput, Role, RoleKey, Slot, Unit } from './types';
 
-export const GENERATOR_VERSION = 'v1.0.0';
+export const GENERATOR_VERSION = 'v2.0.0';
 
+/** The role that does the weekly work: aux_inv, or the hub's first role when it has none. */
+function weeklyOwner(roles: Role[]): Role | null {
+  return roles.find((r) => r.key === 'aux_inv') ?? roles[0] ?? null;
+}
+
+/** aux_inv's priority days and what fits on each. */
+export function priorityDays(hub: HubConfig, roles: Role[]): { dow: number; capacity: number }[] {
+  const owner = weeklyOwner(planRoles(roles, hub));
+  if (!owner) return [];
+  const work = workdaysOf(owner, hub);
+  return work.filter((d) => hub.priorityDays.includes(d)).map((dow) => ({ dow, capacity: dayCapacity(owner, dow, work.length) }));
+}
+
+/** The hub's priority list, exactly as generate() plans it. The screen calls it on every change. */
+export function priorityList(norm: Pick<Normalized, 'units' | 'unplaced'>, hub: HubConfig, roles: Role[], priority: PriorityInput): PriorityList {
+  return buildPriority(norm, priority, priorityDays(hub, roles));
+}
 
 export function generate(input: GeneratorInput): Plan {
   const { hub } = input;
@@ -31,25 +49,44 @@ export function generate(input: GeneratorInput): Plan {
   // Slots
   const roles = planRoles(input.roles, hub);
   const roleKeys = roles.map((r) => r.key);
-  const owner: RoleKey | null = roleKeys.includes('aux_inv') ? 'aux_inv' : (roleKeys[0] ?? null);
+  const ownerRole = weeklyOwner(roles);
+  const owner: RoleKey | null = ownerRole?.key ?? null;
   const slots = buildSlots(hub, input.roles, input.cycleStart, input.anchorMonday);
-  const ownerWeekly = roles.find((r) => r.key === owner)?.weeklyCapacity ?? 0;
 
-  // Layer 2 first only because the tier-0 budget depends on the larger freezer half.
+  // The weekly work, the same every week, on aux_inv's fixed days.
   const freezers = splitFreezers(units.filter((u) => u.kind === 'freezer'));
-  const halfLoad = (us: Unit[]) => us.reduce((s, u) => s + u.load, 0);
-  const budget = hub.tier0Budget ?? Math.max(0, ownerWeekly - Math.max(halfLoad(freezers.a), halfLoad(freezers.b)));
-
-  // Layer 1: tier-0 route, then layer 2: this week's freezer half, both on aux_inv, every week.
-  const route = buildTier0Route(units, budget, basis);
+  const cold = units.filter((u) => u.kind === 'cold_room');
+  const priority = priorityList(norm, hub, input.roles, input.priority ?? { rules: [], picks: [], supply: [] });
+  const work = ownerRole ? workdaysOf(ownerRole, hub) : [];
+  const coldDays = taskDays(hub.coldDays, work, [...hub.priorityDays, ...hub.freezerDays]);
+  const freezerDays = taskDays(hub.freezerDays, work, [...hub.priorityDays, ...coldDays]);
+  const byKey = new Map(units.map((u) => [u.key, u]));
   const frozenLoose = norm.exceptions.filter((e) => e.code === 'FROZEN_NO_FREEZER').length;
   if (owner) {
     for (let w = 1; w <= W; w++) {
       const days = roleWeekSlots(slots, owner, w);
       if (days.length === 0) continue;
-      packSequential(route.units, days, 'tier0');
+      const on = (dow: number) => days.find((s) => isoWeekday(s.day) === dow)!;
+      for (const r of priority.racks) {
+        let counted = 0;
+        let acc = 0;
+        for (const { dow, share } of r.days) {
+          const u = byKey.get(r.key)!;
+          if (share === 1) {
+            addItem(on(dow), u, 'priority');
+            continue;
+          }
+          acc += share;
+          const count = Math.round(u.count * acc) - counted;
+          counted += count;
+          on(dow).items.push({ unitKey: u.key, layer: 'priority', load: u.load * share, count, looseCount: u.looseCount * share, positiveEst: u.positiveEst * share });
+        }
+      }
+      // Racks were added by rank; each day is walked in aisle order.
+      for (const s of days) s.items.sort((a, b) => cmp(byKey.get(a.unitKey)!, byKey.get(b.unitKey)!));
+      cold.forEach((u, i) => addItem(on(coldDays[Math.min(i, coldDays.length - 1)]!), u, 'cold_room'));
       const half = freezers[freezerHalfFor(days[0]!.globalWeek)];
-      packSequential(half, days, 'freezer');
+      packSequential(half, freezerDays.map(on), 'freezer');
       if (w === 1 && frozenLoose > 0) {
         const s = days.find((d) => d.items.some((i) => i.layer === 'freezer')) ?? days[0]!;
         s.notes.push(`Ubicar en congelador: ${frozenLoose} SKUs congelados sin congelador asignado`);
@@ -57,9 +94,10 @@ export function generate(input: GeneratorInput): Plan {
     }
   }
 
-  // Layer 3 candidates: every shelf, aisle and cold room not already visited weekly.
-  const onRoute = new Set(route.units.map((u) => u.key));
-  const candidates = units.filter((u) => (u.kind === 'shelf' || u.kind === 'aisle_only' || u.kind === 'cold_room') && !onRoute.has(u.key));
+  // The rotation: every rack not already visited weekly (all of it when the hub has no weekly owner).
+  const weekly = new Set(owner ? [...priority.racks.filter((r) => r.status === 'in').map((r) => r.key), ...cold.map((u) => u.key)] : []);
+  const route = units.filter((u) => weekly.has(u.key) && u.kind !== 'cold_room');
+  const candidates = units.filter((u) => u.kind !== 'freezer' && !weekly.has(u.key));
   const planSlots = slots.filter((s) => !s.extra);
   const spare = slack(planSlots) - candidates.reduce((s, u) => s + u.load, 0);
 
@@ -69,8 +107,8 @@ export function generate(input: GeneratorInput): Plan {
   const weeklyRoles = owner ? [owner] : [];
   const ownerSpare = owner ? Math.min(...Array.from({ length: W }, (_, i) => slack(roleWeekSlots(slots, owner, i + 1)))) * W : 0;
   const high = hub.weeklyTiers && owner
-    ? selectHighRotation(candidates, route.units, Math.max(0, Math.min(spare, ownerSpare)), W, basis)
-    : selectHighRotation([], route.units, 0, W, basis);
+    ? selectHighRotation(candidates, route, Math.max(0, Math.min(spare, ownerSpare)), W, basis)
+    : selectHighRotation([], route, 0, W, basis);
   placeWeekly(high.units, slots, weeklyRoles, W);
 
   // Layer 3: the monthly rotation.
@@ -80,13 +118,7 @@ export function generate(input: GeneratorInput): Plan {
   if (hub.rotationMode === 'tier_order') rotateTierOrder(seq, planSlots, roleKeys, W, cmp);
   else sections = rotatePhysical(seq, planSlots, roleKeys, cmp);
 
-  // "Ubicaciones sin identificar": one extra block for aux_inv.
-  const unidentified = units.filter((u) => u.kind === 'unidentified');
-  const extra = owner ? buildUnidentifiedSlot(unidentified, slots, owner, hub.unidentifiedWeek ?? 1) : null;
-  if (extra) slots.push(extra);
-  slots.sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0) || roleKeys.indexOf(a.role) - roleKeys.indexOf(b.role) || Number(a.extra) - Number(b.extra));
-
-  const report = buildReport({ hub, roles, slots, units, exceptions: norm.exceptions, matching: norm.matching, route, freezers, high, spare, candidates, sections, ownerWeekly });
+  const report = buildReport({ hub, roles, slots, units, exceptions: norm.exceptions, matching: norm.matching, specialCodes: norm.specialCodes, weekly: [...route, ...cold], priority: priorityReport(priority), freezers, high, spare, candidates, sections });
 
   return {
     generatorVersion: GENERATOR_VERSION,

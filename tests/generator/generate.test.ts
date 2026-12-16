@@ -42,17 +42,23 @@ describe('generate on Contry (physical, 4 weeks)', () => {
     expect(missing).toEqual([]);
   });
 
-  it('layer 1: the tier-0 route (with the cold room) runs every week on aux_inv, on the same days', () => {
-    const route = keysOf(plan, 'tier0');
-    expect(route).toContain('Cuarto frío W');
-    expect(route.length).toBeGreaterThan(1);
+  it('layer 1: the same priority racks every week, on aux_inv\'s priority day', () => {
+    const racks = keysOf(plan, 'priority');
+    expect(racks.length).toBeGreaterThan(0);
     for (const w of [1, 2, 3, 4]) {
-      const wk = items(plan, 'tier0').filter((i) => i.s.week === w);
-      expect(wk.map((i) => i.unitKey)).toEqual(route);
-      expect(wk.every((i) => i.s.role === 'aux_inv')).toBe(true);
+      const wk = items(plan, 'priority').filter((i) => i.s.week === w);
+      expect(wk.map((i) => i.unitKey)).toEqual(racks);
+      expect(wk.every((i) => i.s.role === 'aux_inv' && new Date(`${i.s.day}T12:00:00Z`).getUTCDay() === 2)).toBe(true);
     }
-    const dow = (w: number) => items(plan, 'tier0').filter((i) => i.s.week === w).map((i) => new Date(`${i.s.day}T12:00:00Z`).getUTCDay());
-    expect(dow(2)).toEqual(dow(1));
+    expect([...plan.report.priority!.racks.map((r) => r.key)].sort()).toEqual([...racks].sort());
+  });
+
+  it('the cold room is visited every week, one half on each of its days', () => {
+    for (const w of [1, 2, 3, 4]) {
+      const wk = items(plan, 'cold_room').filter((i) => i.s.week === w);
+      expect(wk.map((i) => [i.unitKey, new Date(`${i.s.day}T12:00:00Z`).getUTCDay()])).toEqual([['Frescos parte 1', 3], ['Frescos parte 2', 4]]);
+      expect(wk[0]!.load).toBeCloseTo(wk[1]!.load, 9);
+    }
   });
 
   it('layer 2: each freezer is visited every other week, halves balanced within ±10%', () => {
@@ -68,7 +74,7 @@ describe('generate on Contry (physical, 4 weeks)', () => {
   it('layer 3: every remaining location exactly once per cycle, skipping weekly shelves', () => {
     const rot = items(plan, 'rotation').map((i) => i.unitKey);
     expect(new Set(rot).size).toBe(rot.length);
-    const weekly = new Set([...keysOf(plan, 'tier0'), ...keysOf(plan, 'tier_weekly')]);
+    const weekly = new Set([...keysOf(plan, 'priority'), ...keysOf(plan, 'cold_room'), ...keysOf(plan, 'tier_weekly')]);
     expect(rot.filter((k) => weekly.has(k))).toEqual([]);
     const expected = plan.units.filter((u) => ['shelf', 'aisle_only', 'cold_room'].includes(u.kind) && !weekly.has(u.key)).map((u) => u.key);
     expect([...rot].sort()).toEqual([...expected].sort());
@@ -92,7 +98,9 @@ describe('generate on Contry (physical, 4 weeks)', () => {
       const total = perWeek.reduce((s, x) => s + x, 0);
       if (total < 40) continue;
       const biggest = Math.max(...items(plan, 'rotation').filter((i) => i.s.role === r.role).map((i) => i.load));
-      for (const x of perWeek) expect(Math.abs(x - total / 4)).toBeLessThanOrEqual(biggest + 1e-6);
+      // Racks are never split, and "no workday stays empty" (cut.ts) can pass one more rack over a week
+      // boundary. With as few racks as this slice has, that's up to two racks from the average.
+      for (const x of perWeek) expect(Math.abs(x - total / 4)).toBeLessThanOrEqual(2 * biggest);
     }
   });
 
@@ -105,13 +113,11 @@ describe('generate on Contry (physical, 4 weeks)', () => {
     for (const k of tw) expect(items(plan, 'tier_weekly').filter((i) => i.unitKey === k).map((i) => i.s.week)).toEqual([1, 2, 3, 4]);
   });
 
-  it('puts unidentified codes in one extra aux_inv block, outside role capacity', () => {
-    const extra = plan.slots.filter((s) => s.extra);
-    expect(extra).toHaveLength(1);
-    expect(extra[0]!.role).toBe('aux_inv');
-    expect(extra[0]!.items.map((i) => i.unitKey).sort()).toEqual(['Sin identificar: 0', 'Sin identificar: G}', 'Sin identificar: |']);
-    expect(plan.report.unidentified).toEqual({ codes: 3, skus: 3 });
-    expect(plan.report.messages.some((m) => m.startsWith('Ubicaciones sin identificar: 3 SKUs en 3 códigos'))).toBe(true);
+  it('plans codes with no rule as aisles: no extra block, nothing unidentified', () => {
+    expect(plan.slots.filter((s) => s.extra)).toEqual([]);
+    expect(plan.units.some((u) => u.kind === 'unidentified')).toBe(false);
+    expect(plan.report.specialCodes).toEqual({ codes: ['0', 'G}', '|'], skus: 3 });
+    expect(plan.report.exceptions.UNKNOWN_CODE ?? 0).toBe(0);
   });
 
   it('reports load per role and the leftover-capacity message', () => {
@@ -119,8 +125,7 @@ describe('generate on Contry (physical, 4 weeks)', () => {
     expect(r.roles.map((x) => x.role)).toEqual(['aux_inv', 'lider_am', 'lider_pm', 'aux_rec']);
     expect(r.cycleCapacity).toBe((160 + 40 + 40 + 50) * 4);
     expect(r.messages.some((m) => m.startsWith('Tiers semanales: apagado'))).toBe(true);
-    expect(r.messages.some((m) => m.startsWith('Tier 0: '))).toBe(true);
-    expect(r.exceptions.UNKNOWN_CODE).toBe(3);
+    expect(r.priority!.levels[0]!.total).toBeGreaterThan(0);
   });
 });
 
@@ -152,7 +157,7 @@ describe('overload', () => {
 
   it('still assigns everything (the cycle is never extended) and names the smallest fix', () => {
     const rot = new Set(items(plan, 'rotation').map((i) => i.unitKey));
-    const weekly = new Set(items(plan, 'tier0').map((i) => i.unitKey));
+    const weekly = new Set([...keysOf(plan, 'priority'), ...keysOf(plan, 'cold_room')]);
     const plannable = plan.units.filter((u) => ['shelf', 'aisle_only', 'cold_room'].includes(u.kind));
     expect(plannable.every((u) => rot.has(u.key) || weekly.has(u.key))).toBe(true);
     expect(Math.max(...plan.slots.map((s) => s.week))).toBe(4);
@@ -246,9 +251,9 @@ describe('tier_order mode (hub-rules 3.1)', () => {
     expect(plan.report.aisleJumps.length).toBeGreaterThan(0);
   });
 
-  it('shares layers 1, 2 and 4 with physical mode', () => {
+  it('shares the weekly work with physical mode', () => {
     const phys = generate(contryInput());
-    for (const l of ['tier0', 'freezer', 'tier_weekly']) expect(keysOf(plan, l)).toEqual(keysOf(phys, l));
+    for (const l of ['priority', 'cold_room', 'freezer', 'tier_weekly']) expect(keysOf(plan, l)).toEqual(keysOf(phys, l));
   });
 });
 

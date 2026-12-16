@@ -11,6 +11,7 @@ export interface LocationRule {
   normalize_to: string | null;
   kind: LocationKind;
   group_label: string | null;
+  note?: string | null;
   active: boolean;
   /** Only products of this assembly category match; null/absent = any product. */
   category?: RuleCategory | null;
@@ -45,13 +46,14 @@ export function compileRules(rules: LocationRule[]): { compiled: CompiledRule[];
 }
 
 /**
- * First rule (by priority) that matches the code. With `category`, rules limited to another
- * category are skipped (a product with no known category only matches unlimited rules). Without
- * it (code-only checks such as "códigos sin regla"), every rule counts.
+ * First rule (by priority) that matches the code for a product. Rules limited to a category only
+ * match products of it, so code-only checks (no `category`, e.g. "códigos especiales") skip them.
+ * A cold-room rule never takes a frozen product: the cold room is Carnes that isn't frozen.
  */
-export function matchCode(code: string, rules: CompiledRule[], category?: string | null): RuleMatch | null {
+export function matchCode(code: string, rules: CompiledRule[], category?: string | null, frozen = false): RuleMatch | null {
   for (const rule of rules) {
-    if (rule.category && category !== undefined && rule.category !== category) continue;
+    if (rule.category && rule.category !== category) continue;
+    if (frozen && rule.kind === 'cold_room') continue;
     if (rule.re.test(code)) {
       const unit_key = rule.normalize_to === null ? code : code.replace(rule.re, rule.normalize_to);
       return { unit_key, kind: rule.kind, rule };
@@ -60,10 +62,18 @@ export function matchCode(code: string, rules: CompiledRule[], category?: string
   return null;
 }
 
-/** Codes no rule matches, with how many sorting rows use each, most-used first. */
+/**
+ * Special codes: the ones no rule matches (C2, D1, CABECERA H…), most-used first. They are planned as
+ * aisles of their own, never merged with a similar code; a rule only changes their type.
+ */
 export function unmatchedCodes(codeCounts: Map<string, number>, rules: CompiledRule[]): { code: string; rows: number }[] {
   return [...codeCounts]
     .filter(([code]) => matchCode(code, rules) === null)
     .map(([code, rows]) => ({ code, rows }))
     .sort((a, b) => b.rows - a.rows || a.code.localeCompare(b.code));
+}
+
+/** The regex that matches exactly one code (Configuración: the type of a special code). */
+export function exactCodeRegex(code: string): string {
+  return `^${normalizeCode(code).replace(/[\\^$.*+?()[\]{}|/-]/g, (c) => (c === '-' || c === '/' ? c : `\\${c}`))}$`;
 }

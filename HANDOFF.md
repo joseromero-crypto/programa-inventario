@@ -1,9 +1,39 @@
 # Inventario conf — handoff
 
-Newest first. Spec: `docs/inventarioConf-v1-plan.md` (hub-rules `docs/inventarioConf-hub-rules.md` wins where they differ).
+Newest first. Spec: `docs/inventarioConf-app-spec.md` (wins). Before it: `docs/inventarioConf-v1-plan.md` (hub-rules `docs/inventarioConf-hub-rules.md` wins where they differ).
 Generator details: `src/generator/README.md`.
 
-## Where things stand (2026-11-12, end of phase 3)
+## 2026-12-16 — phase 1 of the full app built (`docs/inventarioConf-app-spec.md`)
+**Local only. Migration 0011 and `ic-admin` are NOT live; both wait for Jose's yes.** 169 tests pass, build green, screens
+checked on desktop and phone against a local copy of the data (no live writes).
+
+**Go live, in this order** (the new app reads columns that 0011 adds, so don't push before it):
+1. `npx supabase db push --remote --include-all` (add `--dry-run` first; only 0011 is new; the two `sh_*` files are placeholders for another app's migrations, already applied).
+2. `npx supabase functions deploy ic-admin`
+3. Push from GitHub Desktop, soon after: the app online now doesn't know the new cold-room rule and would count frozen Carnes as cold room.
+4. Generate new drafts. Saved plans are not changed (Contry's old draft keeps its old layers).
+
+**What's new**
+- **Lista de prioridad** (per hub, admin PIN): rules, hand-picked/excluded SKUs and racks, live SKUs/Estantes tabs, copy to other hubs. Starting rules are rows in `ic_priority_rules`.
+- **Configuración**: capacity per person and weekday, days of the week, special codes, location rules, hub PIN.
+- **Plan**: priority racks every week, cold room in two halves, the "SKUs con prioridad muy separados" alert.
+- **Locations**: Carnes not frozen = cold room in any aisle; codes with no rule are aisles with their own racks. No more "Sin identificar".
+- **Condesa:** B1–B4 are room-temperature aisles (247 products) and B01–B10 are freezers. The old rule joined them; 0011 separates them.
+- **Hub PINs:** 6–12 digits, hashed, locked 15 min after 10 misses. They save capacities, days and plan moves of their own hub only.
+  Saving or activating a plan and the weekly close still need the admin PIN.
+
+**Level 1 covered with 150 slots, one priority day / two** (real data; totals match the spec table):
+Contry 56/64 of 66 · Cumbres 40/53 of 53 · Guadalupe 44/55 of 55 · San Nicolás 54/56 of 56 · Avícola 44/45 of 45 · Condesa 53/53 of 53 · Zapopan 47/57 of 62.
+Every hub: 0 racks unscheduled, 0 products missing.
+
+**For Jose to type in Configuración**
+- Real capacities. They start as the old weekly number ÷ days, and with those most hubs are over capacity (Cumbres by 1,412 SKUs per cycle, Contry by 539).
+- Types of special codes. Avícola `CARNES` and Contry `B-16`, `B-05`… are all frozen: likely freezers. Contry aisle `Z` too.
+
+**Known:** in hubs with few, large racks the weeks come out uneven (Zapopan aux_rec: 86 to 375 SKUs), because racks aren't split and
+`cut.ts` never leaves a workday empty. That code did not change in this phase. Recommended capacity is phase 4.
+
+## Where things stood (2026-11-12, end of phase 3)
 - **Done:** phases 0–3. Phase 3 = week labels, Seguimiento, weekly close. Migrations 0001–0009 are applied on
   Supabase `armado-ch`; `ic-admin` is deployed with the close actions.
 - **Contry:** still a draft plan (id 2, cycle 1, 4 weeks from Mon Nov 9). **Nothing is active.** Jose activates it in
@@ -16,7 +46,7 @@ Generator details: `src/generator/README.md`.
 - **Local preview:** `.claude/launch.json` → `dev` on port 5180.
 
 ## 2026-12-16 — final spec written
-**`docs/inventarioConf-app-spec.md` is the spec to build from; it wins over the notes below.** No app code yet. Next: phase 1.
+**`docs/inventarioConf-app-spec.md` is the spec to build from; it wins over the notes below.**
 - The 2026-12-16 bread numbers below are too low: that test treated "24" (°C) as refrigerated and missed the fresh bread. Corrected
   figures are in the spec (22-66 bread/tortilla and tier 0 SKUs per hub; two days cover 97-100%, Condesa not measurable yet).
 - Agreed: priority 1 and 2 are separate because Contry only has Tuesday; stock storage split; original files kept in Storage.

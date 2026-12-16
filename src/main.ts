@@ -6,6 +6,8 @@ import { renderHubHome } from './pages/hubHome';
 import { renderFuentes } from './pages/fuentes';
 import { renderPlan } from './pages/plan';
 import { renderRuta } from './pages/ruta';
+import { renderPrioridades } from './pages/prioridades';
+import { renderConfiguracion } from './pages/configuracion';
 import { renderSeguimiento } from './pages/seguimiento';
 
 const root = document.querySelector<HTMLDivElement>('#app');
@@ -21,6 +23,8 @@ startRouter((view: View) => {
     case 'hub': return renderHubHome(root, view.hub);
     case 'fuentes': return void renderFuentes(root, view.hub);
     case 'plan': return void renderPlan(root, view.hub);
+    case 'prioridades': return void renderPrioridades(root, view.hub);
+    case 'configuracion': return void renderConfiguracion(root, view.hub);
     case 'ruta': return void renderRuta(root, view.hub);
     case 'seguimiento': return void renderSeguimiento(root, view.hub);
   }

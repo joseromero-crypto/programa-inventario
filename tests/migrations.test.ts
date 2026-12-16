@@ -8,7 +8,7 @@ const files = import.meta.glob('../supabase/migrations/*.sql', { query: '?raw', 
 const STUBS = `
   create role anon; create role authenticated; create role service_role;
   create table public.mv_products (sku text primary key, name text, barcode text, calii_unit text, main_category text, temp text, raw jsonb);
-  create table public.mv_product_city (sku text, city text, barcode text, raw jsonb);
+  create table public.mv_product_city (sku text, city text, barcode text, proveedor text, raw jsonb);
   create table public.mv_imports (id serial primary key, uploaded_at timestamptz);
 `;
 
@@ -265,10 +265,91 @@ describe('migration 0009 on PGlite', () => {
 });
 
 describe('migration 0010 on PGlite', () => {
-  it('limits Cumbres cold room to Carnes and leaves weekly tiers off everywhere', async () => {
-    const r = await one<{ category: string }>(`select category from public.ic_location_rules where hub_slug = 'mh-cumbres' and kind = 'cold_room'`);
-    expect(r.category).toBe('carnes');
+  it('leaves weekly tiers off everywhere and only takes known categories', async () => {
     expect(Number((await one<{ n: string }>(`select count(*) n from public.ic_hub_config where weekly_tiers`)).n)).toBe(0);
     await expect(db.query(`update public.ic_location_rules set category = 'fyv' where hub_slug = 'mh-cumbres'`)).rejects.toThrow();
+  });
+});
+
+// ───────────── 0011: priorities, capacity, access ─────────────
+describe('migration 0011 on PGlite', () => {
+  const call = async <T = { ok: boolean }>(fn: string, ...args: unknown[]) =>
+    (await one<{ r: T }>(`select public.${fn}(${args.map((a, i) => `$${i + 1}${typeof a === 'object' && a !== null && !Array.isArray(a) ? '::jsonb' : ''}`).join(', ')}) r`, args.map((a) => (typeof a === 'object' && a !== null && !Array.isArray(a) ? JSON.stringify(a) : a)))).r;
+  const rulesOf = async (hub: string) => (await db.query(`select position, level, tiers, max_days, suppliers from public.ic_priority_rules where hub_slug = $1 order by position`, [hub])).rows;
+
+  it('makes the cold room a category rule in every hub, first in order', async () => {
+    const rows = (await db.query<{ hub_slug: string; priority: number; category: string }>(`select hub_slug, priority, category from public.ic_location_rules where kind = 'cold_room'`)).rows;
+    expect(rows).toHaveLength(Number((await one<{ n: string }>(`select count(*) n from public.ic_hub_config`)).n));
+    expect(rows.every((r) => r.priority === 1 && r.category === 'carnes')).toBe(true);
+    const condesa = await one<{ match_regex: string }>(`select match_regex from public.ic_location_rules where hub_slug = 'mh-condesa' and priority = 10`);
+    expect(['B1', 'B01'].map((c) => new RegExp(condesa.match_regex).test(c))).toEqual([false, true]);
+  });
+
+  it('seeds the starting rules and days as data, and keeps weekly capacity', async () => {
+    expect(await rulesOf('mh-contry')).toHaveLength(4);
+    expect(await one(`select priority_days, cold_days, freezer_days from public.ic_hub_config where hub_slug = 'mh-contry'`)).toEqual({ priority_days: [2], cold_days: [3, 4], freezer_days: [5] });
+    const bad = await one<{ n: string }>(`select count(*) n from public.ic_roles where abs((select sum(c) from unnest(capacity_by_day) c) - weekly_capacity) > 4`);
+    expect(Number(bad.n)).toBe(0);
+  });
+
+  it('ic_mv_supply: one city; "Calii MTY" and missing values come from Monterrey', async () => {
+    const days = (n: number | string) => JSON.stringify({ 'Shelf life min. user (days)': n });
+    await db.query(`insert into public.mv_product_city (sku, city, proveedor, raw) values
+      ('SUP1', 'Monterrey', 'Bimbo', $1), ('SUP1', 'CDMX', 'Calii MTY', $2), ('SUP2', 'CDMX', 'Local', $3), ('SUP3', 'CDMX', 'Otro', $4)`, [days(5), '{}', days('12'), days('n/a')]);
+    expect((await call<unknown[][]>('ic_mv_supply', 'cdmx')).filter((r) => String(r[0]).startsWith('SUP'))).toEqual([['SUP1', 'Bimbo', 5], ['SUP2', 'Local', 12], ['SUP3', 'Otro', null]]);
+  });
+
+  it('saves and copies a list: rules and SKUs travel, racks stay', async () => {
+    const pick = (kind: string, key: string, mode = 'include') => ({ kind, key, mode });
+    await call('ic_priorities_save', { hub_slug: 'mh-cumbres', rules: [], picks: [pick('rack', 'X-1'), pick('sku', 'OLD')] }, 'test');
+    await call('ic_priorities_save', { hub_slug: 'mh-contry', rules: [{ level: 2, tiers: ['0', '1'], max_days: 7, suppliers: ['Bimbo'] }], picks: [pick('rack', 'G-1'), pick('sku', 'AAA111', 'exclude')] }, 'test');
+    expect(await rulesOf('mh-contry')).toEqual([{ position: 1, level: 2, tiers: ['0', '1'], max_days: 7, suppliers: ['Bimbo'] }]);
+    await call('ic_priorities_copy', 'mh-contry', ['mh-cumbres'], 'test');
+    expect(await rulesOf('mh-cumbres')).toEqual(await rulesOf('mh-contry'));
+    expect((await db.query(`select kind, key, mode from public.ic_priority_picks where hub_slug = 'mh-cumbres' order by key`)).rows).toEqual([pick('sku', 'AAA111', 'exclude'), pick('rack', 'X-1')]);
+    await expect(call('ic_priorities_copy', 'mh-contry', ['mh-contry'], 'test')).rejects.toThrow(/IC_SAME_HUB/);
+    await expect(call('ic_priorities_save', { hub_slug: 'nope', rules: [], picks: [] }, 'test')).rejects.toThrow(/IC_HUB_UNKNOWN/);
+  });
+
+  it('saves capacity by weekday, keeping weekly capacity, role days and workdays in step', async () => {
+    const days = { priority_days: [2], cold_days: [3, 4], freezer_days: [5] };
+    const roles = (await db.query<{ role_key: string }>(`select role_key from public.ic_roles where hub_slug = 'mh-contry'`)).rows.map((r) => ({ role: r.role_key, capacity_by_day: r.role_key === 'aux_inv' ? [0, 150, 0, 120, 100, 80, 0] : [0, 0, 0, 0, 0, 0, 0] }));
+    await call('ic_schedule_save', { hub_slug: 'mh-contry', ...days, roles }, 'test');
+    expect(await one(`select weekly_capacity::int w, days from public.ic_roles where hub_slug = 'mh-contry' and role_key = 'aux_inv'`)).toEqual({ w: 450, days: [2, 4, 5, 6] });
+    expect(await one(`select workdays from public.ic_hub_config where hub_slug = 'mh-contry'`)).toEqual({ workdays: [2, 4, 5, 6] });
+    await expect(call('ic_schedule_save', { hub_slug: 'mh-contry', ...days, roles: roles.map((r) => ({ ...r, capacity_by_day: [0, 0, 0, 0, 0, 0, 0] })) }, 'test')).rejects.toThrow(/IC_NO_CAPACITY/);
+  });
+
+  it('replaces location rules and logs what there was before', async () => {
+    const rule = { priority: 50, match_regex: '^CARNES$', normalize_to: null, kind: 'freezer', group_label: null, note: 'x', active: true, category: null };
+    await call('ic_location_rules_save', { hub_slug: 'mh-avicola', rules: [rule] }, 'test');
+    expect((await db.query(`select kind from public.ic_location_rules where hub_slug = 'mh-avicola'`)).rows).toEqual([{ kind: 'freezer' }]);
+    const { n } = await one<{ n: number }>(`select jsonb_array_length(detail->'before') n from public.ic_config_log where action = 'location_rules_save' order by id desc limit 1`);
+    expect(n).toBeGreaterThan(1);
+  });
+
+  it('locks a hub PIN after ten misses; the status never shows the hash', async () => {
+    await call('ic_hub_pin_set', 'mh-contry', 'salt', 'hash', 100000, 'test');
+    for (let i = 0; i < 9; i++) await call('ic_hub_pin_attempt', 'mh-contry', false);
+    expect(await call('ic_hub_pin_get', 'mh-contry')).toMatchObject({ hash: 'hash', locked: false });
+    await call('ic_hub_pin_attempt', 'mh-contry', false);
+    expect(await call('ic_hub_pin_get', 'mh-contry')).toMatchObject({ locked: true });
+    expect(Object.keys(await call('ic_hub_pin_status'))).toEqual(['mh-contry']);
+    expect(JSON.stringify(await call('ic_hub_pin_status'))).not.toContain('hash');
+    await call('ic_hub_pin_set', 'mh-contry', null, null, null, 'test');
+    expect(await call('ic_hub_pin_get', 'mh-contry')).toBeNull();
+  });
+
+  it('gives anon the lists and the two read functions, and nothing else', async () => {
+    const can = async (sql: string) => (await one<{ ok: boolean }>(`select ${sql} ok`)).ok;
+    for (const t of ['ic_priority_rules', 'ic_priority_picks']) {
+      expect(await can(`has_table_privilege('anon', 'public.${t}', 'select')`)).toBe(true);
+      expect(await can(`has_table_privilege('anon', 'public.${t}', 'insert, update, delete')`)).toBe(false);
+    }
+    for (const t of ['ic_hub_pins', 'ic_config_log']) expect(await can(`has_table_privilege('anon', 'public.${t}', 'select')`)).toBe(false);
+    for (const f of ['ic_mv_supply(text)', 'ic_hub_pin_status()']) expect(await can(`has_function_privilege('anon', 'public.${f}', 'execute')`)).toBe(true);
+    for (const f of ['ic_priorities_save(jsonb, text)', 'ic_priorities_copy(text, text[], text)', 'ic_schedule_save(jsonb, text)', 'ic_location_rules_save(jsonb, text)', 'ic_hub_pin_set(text, text, text, int, text)', 'ic_hub_pin_get(text)', 'ic_hub_pin_attempt(text, boolean)']) {
+      expect(await can(`has_function_privilege('anon', 'public.${f}', 'execute')`)).toBe(false);
+    }
   });
 });

@@ -17,15 +17,15 @@ export interface HubConfig {
   rotationMode: RotationMode;
   walkingOrder: string[]; // aisle codes; empty = alphabetical
   sizingBasis: SizingBasis;
-  /** Weekly SKU budget for the tier-0 route. null = aux_inv capacity minus the larger freezer half. */
-  tier0Budget?: number | null;
+  /** aux_inv's fixed week (1 = Mon .. 7 = Sun), hub settings: priority racks, cold room halves, freezers. */
+  priorityDays: number[];
+  coldDays: number[];
+  freezerDays: number[];
   /**
    * Layer 4, weekly top-tier shelves (hub-rules 2): a per-hub option, off by default. When on, the
    * shelves go to aux_inv only, as their own block; never into the leads' physical runs.
    */
   weeklyTiers?: boolean;
-  /** Cycle week (1-based) that gets the "Ubicaciones sin identificar" extra block. Default 1. */
-  unidentifiedWeek?: number;
 }
 
 export interface Role {
@@ -34,6 +34,8 @@ export interface Role {
   weeklyCapacity: number; // SKUs / week
   days: number[]; // 1 = Mon .. 7 = Sun
   active: boolean;
+  /** SKUs per weekday, Monday first (7 values); 0 = doesn't work that day. Absent = weekly ÷ days. */
+  capacityByDay?: number[] | null;
 }
 
 /** One row of the Sorting Hub export: [name, barcode, pasillo, estante, nivel, col6, temp]. */
@@ -64,6 +66,34 @@ export interface CityTierRow {
   tiers: string | null;
 }
 
+/** Supplier and customer min. shelf life of a SKU in the hub's city (ic_mv_supply). */
+export interface SupplyRow {
+  sku: string;
+  supplier: string | null;
+  minDays: number | null;
+}
+
+/** A selection of the admin's list: every filter that is set must match. 1 = siempre, 2 = si cabe. */
+export interface PriorityRule {
+  level: 1 | 2;
+  tiers: string[]; // '0', '1', '5.1'…; empty = any
+  maxDays: number | null; // customer min. shelf life ≤ N days
+  suppliers: string[]; // empty = any
+}
+
+/** A SKU or rack the admin added or excluded by hand. */
+export interface PriorityPick {
+  kind: 'sku' | 'rack';
+  key: string;
+  mode: 'include' | 'exclude';
+}
+
+export interface PriorityInput {
+  rules: PriorityRule[];
+  picks: PriorityPick[];
+  supply: SupplyRow[];
+}
+
 export interface GeneratorInput {
   hub: HubConfig;
   roles: Role[];
@@ -75,6 +105,8 @@ export interface GeneratorInput {
   stock: Record<string, number>;
   cycleStart: string; // Monday, 'YYYY-MM-DD'
   anchorMonday: string; // global week 1, 'YYYY-MM-DD'
+  /** The hub's priority list. Absent or empty = no weekly priority racks. */
+  priority?: PriorityInput | null;
 }
 
 // ───────────── tiers ─────────────
@@ -93,6 +125,9 @@ export type TierLookup = (sku: string) => TierInfo;
 
 export type UnitKind = 'shelf' | 'aisle_only' | 'freezer' | 'cold_room' | 'unidentified';
 
+/** From the sorting's Temp: below 0 = frozen, below 15 °C = cold; "Ambiente", "24" and blanks = room. */
+export type TempClass = 'frozen' | 'cold' | 'ambient';
+
 export interface Sku {
   barcode: string; // as written in the sorting file
   sku: string | null; // null = not in Masterview
@@ -101,18 +136,20 @@ export interface Sku {
   matchedBy: 'sku' | 'name' | 'barcode' | null;
   unit: 'kg' | 'pz' | null;
   category: Category;
+  temp: TempClass;
   tier: TierInfo;
   /** 1 = has stock, 0 = none, ratio for unknown. */
   positive: number;
 }
 
 export interface Unit {
-  key: string; // 'G-10', 'G (sin estante)', 'B07', 'Cuarto frío Q', 'Sin identificar: G}'
+  key: string; // 'G-10', 'C2-1', 'G (sin estante)', 'B07', 'Frescos parte 1'
   kind: UnitKind;
   aisle: string; // raw aisle code it belongs to
   estante: string; // '' for whole-aisle units
+  /** The two cold room halves both list every cold room SKU: which half holds which isn't known. */
   skus: Sku[];
-  count: number; // SKUs placed on this location
+  count: number; // SKUs placed on this location (half of them on each cold room half)
   /** Share of the aisle's sin-estante SKUs expected here (fractional). They sit on some shelf of the
    *  aisle with no spot in Retool, so they get confirmed when the aisle's shelves are visited. */
   looseCount: number;
@@ -121,7 +158,7 @@ export interface Unit {
   carnes: boolean; // mostly Carnes → owned by aux_inv
 }
 
-export type ExceptionCode = 'NO_POSITION' | 'AISLE_ONLY' | 'UNKNOWN_CODE' | 'FROZEN_NO_FREEZER' | 'NOT_IN_MV' | 'DUP_POSITION';
+export type ExceptionCode = 'NO_POSITION' | 'AISLE_ONLY' | 'UNKNOWN_CODE' | 'FROZEN_NO_FREEZER' | 'NOT_IN_MV' | 'DUP_POSITION' | 'IGNORED_CODE';
 
 export interface PlanException {
   code: ExceptionCode;
@@ -138,7 +175,8 @@ export interface PlanException {
 
 // ───────────── output ─────────────
 
-export type Layer = 'tier0' | 'freezer' | 'rotation' | 'tier_weekly' | 'unidentified';
+/** 'tier0' and 'unidentified' only appear in plans saved before 2026-12-16. */
+export type Layer = 'priority' | 'cold_room' | 'freezer' | 'rotation' | 'tier_weekly' | 'tier0' | 'unidentified';
 
 export interface SlotItem {
   unitKey: string;
@@ -146,6 +184,8 @@ export interface SlotItem {
   load: number;
   count: number; // SKUs placed on the location
   looseCount: number; // estimated sin-estante SKUs of the aisle confirmed here
+  /** This visit's share of the SKUs with stock, when a rack is split over days. Absent = all of them. */
+  positiveEst?: number;
 }
 
 export interface Slot {
@@ -154,7 +194,7 @@ export interface Slot {
   day: string; // 'YYYY-MM-DD'
   role: RoleKey;
   capacity: number;
-  /** True for the extra "Ubicaciones sin identificar" block: not part of the role's capacity. */
+  /** True for the extra "sin identificar" block of older plans: not part of the role's capacity. */
   extra: boolean;
   items: SlotItem[];
   notes: string[];
@@ -190,10 +230,12 @@ export interface LoadReport {
   cycleLoad: number;
   layers: LayerSummary[];
   roles: RoleLoad[];
-  tier0: { skus: number; covered: number; uncoveredShelves: string[]; budget: number };
+  /** Absent in plans saved before 2026-12-16. */
+  priority?: PriorityReport;
   freezers: { a: string[]; b: string[]; kg: [number, number]; pz: [number, number] };
   weekly: { leftoverBeforeTiers: number; tierCoverage: TierCoverage[]; usefulSkus: number; totalSkus: number };
-  unidentified: { codes: number; skus: number };
+  /** Codes with no rule, planned as aisles of their own. Absent in older plans. */
+  specialCodes?: { codes: string[]; skus: number };
   exceptions: Record<ExceptionCode, number>;
   /** Sorting rows matched to Masterview by SKU, by name, only by barcode, or not at all (FyV excluded). */
   matching: { sku: number; name: number; barcode: number; none: number };
@@ -201,6 +243,24 @@ export interface LoadReport {
   overload: { over: number; fix: string | null };
   shorterCycle: number | null; // weeks the whole cycle would fit in, when less than cycleWeeks
   messages: string[]; // Spanish, for the UI
+}
+
+export interface PriorityMove {
+  sku: string;
+  name: string;
+  from: string;
+  to: string;
+  /** Non-priority product to take back in exchange: same temperature and category. */
+  swapSku: string;
+  swapName: string;
+}
+
+export interface PriorityReport {
+  days: { dow: number; capacity: number; used: number }[];
+  /** Products with stock on racks, by level, and how many are on a rack that got a day. */
+  levels: { level: 1 | 2; total: number; covered: number }[];
+  racks: { key: string; days: number[]; level1: number; level2: number; load: number; byHand: boolean }[];
+  alert: { reasons: string[]; moves: PriorityMove[] } | null;
 }
 
 export interface Plan {

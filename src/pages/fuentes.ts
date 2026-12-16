@@ -164,7 +164,7 @@ function sortingSection(updatedAt: string, version: string | null, s: ReturnType
       ['Filas', `<span class="c-num">${fmtInt(s.rows)}</span>`],
       ['Posición completa', `<span class="c-num">${fmtPct(pct)}</span> <span class="ic-muted c-num">(${fmtInt(s.fullPosition)})</span>`],
       ['Solo pasillo · sin posición', `<span class="c-num">${fmtInt(s.aisleOnly)} · ${fmtInt(s.noPosition)}</span>`],
-      ['Códigos sin regla', `<span class="c-num">${fmtInt(missing.length)}</span> <span class="ic-muted c-num">de ${fmtInt(s.codeCounts.size)}</span>`],
+      ['Códigos especiales', `<span class="c-num">${fmtInt(missing.length)}</span> <span class="ic-muted c-num">de ${fmtInt(s.codeCounts.size)}</span>`],
     ])}
     ${codes}
     ${errors.length ? `<p class="ic-muted">${errors.length} regla(s) con expresión inválida: ${errors.map((e) => esc(e.rule.match_regex)).join(', ')}</p>` : ''}`;

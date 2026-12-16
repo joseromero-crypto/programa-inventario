@@ -12,19 +12,19 @@ const raw = fixture as unknown as {
 
 export const rule = (priority: number, match_regex: string, normalize_to: string | null, kind: LocationRule['kind']): LocationRule => ({ priority, match_regex, normalize_to, kind, group_label: null, active: true });
 
-/** Contry's seeded rules (0002_ic_seed.sql). */
+/** Contry's rules after 0011: Carnes not frozen = cold room, in any aisle. */
 export const CONTRY_RULES: LocationRule[] = [
+  { ...rule(1, '^.+$', 'Frescos', 'cold_room'), category: 'carnes' },
   rule(10, '^B0*([1-9])$', 'B0$1', 'freezer'),
   rule(11, '^B0*([1-9]\\d+)$', 'B$1', 'freezer'),
   rule(30, '^(ARMADO|BODEGA|AGUA|FAR)$', null, 'ignore'),
-  rule(40, '^(Q|W)$', 'Cuarto frío $1', 'cold_room'),
   rule(100, '^[A-ZÑ]$', null, 'shelf_aisle'),
 ];
 
 export const role = (key: RoleKey, weeklyCapacity: number, days: number[], label: string = key): Role => ({ key, label, weeklyCapacity, days, active: true });
 
 export function contryHub(over: Partial<HubConfig> = {}): HubConfig {
-  return { hubSlug: 'mh-contry', city: 'monterrey', workdays: [2, 3, 4, 5], cycleWeeks: 4, rotationMode: 'physical', walkingOrder: [], sizingBasis: 'positive', ...over };
+  return { hubSlug: 'mh-contry', city: 'monterrey', workdays: [2, 3, 4, 5], cycleWeeks: 4, rotationMode: 'physical', walkingOrder: [], sizingBasis: 'positive', priorityDays: [2], coldDays: [3, 4], freezerDays: [5], ...over };
 }
 
 /** Capacities scaled to the slice (it holds ~1/9 of Contry), so every layer has something to do. */
@@ -49,6 +49,7 @@ export function contryInput(over: Partial<GeneratorInput> = {}, hub: Partial<Hub
     products: raw.products,
     tierRows: raw.tierRows,
     stock: raw.stock,
+    priority: { rules: [{ level: 1, tiers: ['0'], maxDays: null, suppliers: [] }], picks: [], supply: [] },
     cycleStart: '2026-11-09',
     anchorMonday: '2026-11-09',
     ...over,

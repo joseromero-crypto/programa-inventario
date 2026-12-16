@@ -19,8 +19,8 @@ describe('mondayOf', () => {
 
 describe('buildGeneratorInput', () => {
   const raw: RawInputs = {
-    hub: { hub_slug: 'mh-contry', display_name: 'MH Contry', city: 'monterrey', workdays: [2, 3, 4, 5], cycle_weeks: 4, rotation_mode: 'physical', walking_order: [], sizing_basis: 'positive' },
-    roles: [{ id: 1, role_key: 'aux_inv', label: 'Aux. de inventarios', weekly_capacity: 700, days: [2, 3, 4, 5], active: true }],
+    hub: { hub_slug: 'mh-contry', display_name: 'MH Contry', city: 'monterrey', workdays: [2, 3, 4, 5], cycle_weeks: 4, rotation_mode: 'physical', walking_order: [], sizing_basis: 'positive', priority_days: [2], cold_days: [3, 4], freezer_days: [5] },
+    roles: [{ id: 1, role_key: 'aux_inv', label: 'Aux. de inventarios', weekly_capacity: 700, days: [2, 3, 4, 5], active: true, capacity_by_day: [0, 175, 175, 175, 175, 0, 0] }],
     rules: CONTRY_RULES,
     sorting: { items: [['Aceite', '0750001', 'G', '10', '2', '', '18']] },
     products: [
@@ -39,7 +39,7 @@ describe('buildGeneratorInput', () => {
   });
   it('maps config, roles, sorting, products and stock', () => {
     expect(input.hub).toMatchObject({ hubSlug: 'mh-contry', city: 'monterrey', cycleWeeks: 4, walkingOrder: [] });
-    expect(input.roles).toEqual([{ key: 'aux_inv', label: 'Aux. de inventarios', weeklyCapacity: 700, days: [2, 3, 4, 5], active: true }]);
+    expect(input.roles).toEqual([{ key: 'aux_inv', label: 'Aux. de inventarios', weeklyCapacity: 700, days: [2, 3, 4, 5], active: true, capacityByDay: [0, 175, 175, 175, 175, 0, 0] }]);
     expect(input.sorting).toEqual([{ name: 'Aceite', barcode: '0750001', pasillo: 'G', estante: '10', nivel: '2', temp: '18' }]);
     expect(input.products.map((p) => p.unit)).toEqual(['pz', null]);
     expect(input.stock).toEqual({ AAA111: 3, BBB222: 0 });

@@ -7,6 +7,8 @@ export type View =
   | { name: 'fuentes'; hub?: HubRef }
   | { name: 'plan'; hub: HubRef }
   | { name: 'ruta'; hub: HubRef }
+  | { name: 'prioridades'; hub: HubRef }
+  | { name: 'configuracion'; hub: HubRef }
   | { name: 'seguimiento'; hub: HubRef };
 
 /** A history entry: the view plus its position, so a blocked back/forward can be undone exactly. */

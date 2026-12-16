@@ -172,7 +172,7 @@ export function closeInputs(loaded: LoadedInput): { sortingVersion: string; unit
   const fresh = generate(loaded.input);
   const ranked = [...fresh.units].sort(unitComparator(loaded.input.hub.walkingOrder));
   const rank = new Map(ranked.map((u, i) => [u.key, i]));
-  const onRoute = new Set(fresh.slots.flatMap((s) => s.items.filter((i) => i.layer === 'tier0').map((i) => i.unitKey)));
+  const onRoute = new Set(fresh.slots.flatMap((s) => s.items.filter((i) => i.layer === 'priority').map((i) => i.unitKey)));
   const candidates = fresh.units.filter((u) => (u.kind === 'shelf' || u.kind === 'aisle_only') && !onRoute.has(u.key));
   const r2 = (n: number) => Math.round(n * 100) / 100;
   return {

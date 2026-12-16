@@ -12,11 +12,15 @@ export function renderHubHome(root: HTMLElement, hub: HubRef): void {
       </nav>
       <section class="ic-section">
         <h2 class="c-label">Administración</h2>
-        <nav class="c-list">${navRow('Fuentes de datos', 'data-go="fuentes"')}</nav>
+        <nav class="c-list">
+          ${navRow('Lista de prioridad', 'data-go="prioridades"')}
+          ${navRow('Configuración', 'data-go="configuracion"')}
+          ${navRow('Fuentes de datos', 'data-go="fuentes"')}
+        </nav>
       </section>
     </main>`;
   root.querySelectorAll<HTMLElement>('[data-go]').forEach((b) => b.addEventListener('click', () => {
-    const name = b.dataset.go as 'ruta' | 'plan' | 'seguimiento' | 'fuentes';
+    const name = b.dataset.go as 'ruta' | 'plan' | 'seguimiento' | 'prioridades' | 'configuracion' | 'fuentes';
     go({ name, hub });
   }));
 }

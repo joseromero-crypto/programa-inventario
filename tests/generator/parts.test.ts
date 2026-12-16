@@ -4,7 +4,6 @@ import { addDays, globalWeek, isoWeekday } from '../../src/lib/time';
 import { compareTiers, countedTier, cutInto, cutSequence, parseTiers, tierSource, aisleComparator, aisleJumps, normalize, buildMatcher } from '../../src/generator';
 import { compareEstante } from '../../src/generator/order';
 import { splitFreezers } from '../../src/generator/layers/freezers';
-import { buildTier0Route } from '../../src/generator/layers/tier0';
 import { coveragePhrase, selectHighRotation } from '../../src/generator/layers/highRotation';
 import { finishUnit } from '../../src/generator/normalize';
 import type { Product, Sku, Unit } from '../../src/generator';
@@ -140,6 +139,7 @@ describe('normalize (spec 4.1, hub-rules 2.4)', () => {
     { name: 'k', barcode: '11', pasillo: 'Q', estante: '2', nivel: '', temp: '4' }, // cold room
   ];
   const products = ['1', '2', '3', '4', '5', '6', '7', '10', '11'].map((b) => ({ sku: `S${b}`, barcode: b, unit: 'pz' as const, category: 'abarrotes' as const }));
+  products.find((p) => p.sku === 'S11')!.category = 'carnes' as never;
   products.push({ sku: 'S9', barcode: '9', unit: 'pz', category: 'fyv' as never });
   const n = normalize({ rules: CONTRY_RULES, sorting, products, tiers: () => ({ tier0: false, sales: null, rank: null }), stock: { S1: 3, S2: 0 }, sizingBasis: 'positive', walkingOrder: [] });
   const codes = (c: string) => n.exceptions.filter((e) => e.code === c).map((e) => e.barcode);
@@ -148,9 +148,10 @@ describe('normalize (spec 4.1, hub-rules 2.4)', () => {
     expect(n.units.map((u) => [u.key, u.kind])).toEqual([
       ['B01', 'freezer'],
       ['D-3', 'shelf'],
-      ['Sin identificar: G}', 'unidentified'],
+      ['Frescos parte 1', 'cold_room'],
+      ['Frescos parte 2', 'cold_room'],
+      ['G}-10', 'shelf'],
       ['M-1', 'shelf'],
-      ['Cuarto frío Q', 'cold_room'],
     ]);
   });
   it('raises every exception type', () => {
@@ -158,11 +159,15 @@ describe('normalize (spec 4.1, hub-rules 2.4)', () => {
     expect(n.exceptions.find((e) => e.code === 'AISLE_ONLY')).toMatchObject({ unitKey: null, aisle: 'D' });
     expect(codes('NO_POSITION')).toEqual(['3']);
     expect(codes('FROZEN_NO_FREEZER').sort()).toEqual(['4', '5']);
-    expect(codes('UNKNOWN_CODE')).toEqual(['6']);
+    expect(codes('IGNORED_CODE')).toEqual(['10']);
     expect(codes('NOT_IN_MV')).toEqual(['8']);
     expect(codes('DUP_POSITION')).toEqual(['1']);
   });
-  it('drops FyV and ignored codes', () => {
+  it('treats a code with no rule as an aisle with its own racks', () => {
+    expect(n.specialCodes).toEqual({ codes: ['G}'], skus: 1 });
+    expect(codes('UNKNOWN_CODE')).toEqual([]);
+  });
+  it('drops FyV, and reports ignored codes', () => {
     expect(n.dropped).toEqual({ fyv: 1, ignored: 1 });
     expect(n.units.flatMap((u) => u.skus.map((s) => s.barcode))).not.toContain('9');
   });
@@ -181,7 +186,7 @@ describe('normalize (spec 4.1, hub-rules 2.4)', () => {
   });
 });
 
-const sku = (o: Partial<Sku>): Sku => ({ barcode: 'x', sku: 'x', name: '', matchedBy: 'name', unit: 'pz', category: 'abarrotes', tier: { tier0: false, sales: null, rank: null }, positive: 1, ...o });
+const sku = (o: Partial<Sku>): Sku => ({ barcode: 'x', sku: 'x', name: '', matchedBy: 'name', unit: 'pz', category: 'abarrotes', temp: 'ambient', tier: { tier0: false, sales: null, rank: null }, positive: 1, ...o });
 const unitOf = (key: string, skus: Sku[], kind: Unit['kind'] = 'shelf'): Unit =>
   finishUnit({ key, kind, aisle: key.split('-')[0]!, estante: key.split('-')[1] ?? '', skus }, 'positive');
 const t = (sales: string, tier0 = false) => ({ tier0, sales, rank: Number(sales) });
@@ -201,22 +206,6 @@ describe('freezers (spec 4.4)', () => {
     const f = (k: string, n: number, tier: string) => unitOf(k, Array.from({ length: n }, () => sku({ tier: t(tier) })), 'freezer');
     const a = splitFreezers([f('B01', 10, '1'), f('B02', 10, '8'), f('B03', 10, '1'), f('B04', 10, '8')]);
     expect(a.pz).toEqual([20, 20]);
-  });
-});
-
-describe('tier-0 route (layer 1)', () => {
-  const cold = unitOf('Cuarto frío Q', [sku({}), sku({})], 'cold_room');
-  const dense = unitOf('D-1', [sku({ tier: t('1', true) }), sku({ tier: t('1', true) }), sku({})]);
-  const sparse = unitOf('E-1', [sku({ tier: t('2', true) }), sku({}), sku({}), sku({})]);
-  const none = unitOf('F-1', [sku({ tier: t('1') })]);
-  it('always takes the cold room, then the densest shelves within budget', () => {
-    const r = buildTier0Route([cold, dense, sparse, none], 6, 'positive');
-    expect(r.units.map((u) => u.key)).toEqual(['Cuarto frío Q', 'D-1']);
-    expect(r.uncovered.map((u) => u.key)).toEqual(['E-1']);
-    expect([r.covered, r.tier0Skus]).toEqual([2, 3]);
-  });
-  it('takes them all with enough budget, and never a shelf without tier 0', () => {
-    expect(buildTier0Route([cold, dense, sparse, none], 100, 'positive').units.map((u) => u.key)).toEqual(['Cuarto frío Q', 'D-1', 'E-1']);
   });
 });
 
@@ -280,6 +269,6 @@ describe('location rules limited to a category (Cumbres aisle A)', () => {
         { name: 'Arroz', barcode: '2', pasillo: 'A', estante: '3', nivel: '', temp: '20' },
       ],
     });
-    expect(n.units.map((u) => [u.key, u.kind])).toEqual([['A-3', 'shelf'], ['Cuarto frío', 'cold_room']]);
+    expect(n.units.map((u) => [u.key, u.kind])).toEqual([['A-3', 'shelf'], ['Frescos parte 1', 'cold_room'], ['Frescos parte 2', 'cold_room']]);
   });
 });

@@ -8,7 +8,23 @@ export function planRoles(roles: Role[], hub: Pick<HubConfig, 'workdays'>): Role
 }
 
 export function workdaysOf(role: Role, hub: Pick<HubConfig, 'workdays'>): number[] {
-  return [...new Set(role.days)].filter((d) => hub.workdays.includes(d)).sort((a, b) => a - b);
+  return [...new Set(role.days)].filter((d) => hub.workdays.includes(d) && dayCapacity(role, d, 1) > 0).sort((a, b) => a - b);
+}
+
+/** SKUs a role confirms on a weekday (1 = Mon): the capacity typed for that day, else weekly ÷ days. */
+export function dayCapacity(role: Role, dow: number, days: number): number {
+  return role.capacityByDay ? (role.capacityByDay[dow - 1] ?? 0) : role.weeklyCapacity / days;
+}
+
+/**
+ * The days a fixed task falls on: the hub's setting, limited to days the person works. When none of
+ * them is a workday, the workdays that nothing else claims (`busy`), else every workday.
+ */
+export function taskDays(wanted: number[], work: number[], busy: number[]): number[] {
+  const hit = work.filter((d) => wanted.includes(d));
+  if (hit.length) return hit;
+  const free = work.filter((d) => !busy.includes(d));
+  return free.length ? free : work;
 }
 
 export function buildSlots(hub: HubConfig, roles: Role[], cycleStart: string, anchorMonday: string): Slot[] {
@@ -20,7 +36,7 @@ export function buildSlots(hub: HubConfig, roles: Role[], cycleStart: string, an
     for (const role of planRoles(roles, hub)) {
       const days = workdaysOf(role, hub);
       for (const dow of days) {
-        slots.push({ week: w, globalWeek: gw, day: addDays(monday, dow - 1), role: role.key, capacity: role.weeklyCapacity / days.length, extra: false, items: [], notes: [] });
+        slots.push({ week: w, globalWeek: gw, day: addDays(monday, dow - 1), role: role.key, capacity: dayCapacity(role, dow, days.length), extra: false, items: [], notes: [] });
       }
     }
   }
