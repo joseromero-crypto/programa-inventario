@@ -28,11 +28,13 @@ The app gets built now, so it is ready when the sorting is. Decided:
 - **Auxiliar's view:** racks only, with a check-off. Each day also lists the items not done the day before: SKU on an
   assigned rack, positive stock, not confirmed → skipped, or its position is wrong (fix in the sorting app).
 - **Access:** a coordinator view per hub (edits its own data) and an admin view (Jose, every hub).
-- **Feed:** Jose's boss is automating the upload to the "Download" tab (confirmed rows only); our bridge already reads it
-  at 23:00, so we build no Retool download. Keep the tab name and headers. Registro de inventario lists the whole
-  catalogue and can be filtered. Proposed (not agreed yet): a second tab, "Stock", with every SKU, **replaced** each day,
-  and a table overwritten daily. It gives the stock of unconfirmed items. Never append the full catalogue to Download:
-  about 30k rows x 55 columns a day reaches the 10M-cell limit in about a week.
+- **Feed: on hold (2026-12-16).** Two routes, undecided: the boss's automation of the "Download" tab (our bridge already
+  reads it at 23:00) or our own Retool download. Jose prefers not to depend on the boss. The app should take the
+  files whoever downloads them. Never append the full catalogue to Download (10M-cell limit in about a week).
+- **Full catalogue into the app (Jose's preference):** about 30k rows/day. Keep confirmations (fewer columns) and the SKUs
+  with stock that were not confirmed (about 21k/day, few columns); overwrite the rest. Estimate: 95 MB/month in total.
+  Every row with today's columns = about 390 MB/month. Proposed: also keep each day's original files compressed in
+  Supabase Storage, so dropped columns can be recovered. Exact columns to be mapped later.
 - **Storage:** keep it in Supabase (Pro, 8 GB included; whole database 219 MB, +30 MB/month), so other apps can use it.
 - **Cold room and freezers** keep their fixed schedule; the ranking is only for the other racks.
 - **Unfinished items** stay on the same person's list until confirmed in Retool.
@@ -51,6 +53,15 @@ Checked the same day:
 - **By supplier (products <=7 days), 150 slots cover:** bread + dairy (Bimbo, Marinela, Hygeia, LALA, Alpura, Danone)
   67-100%; drinks (Arca/FEMSA, GEPP, Penafiel) 46-89%. These sit together on racks, so they rank well. Suggested start: tier 0 +
   bread + dairy (awaiting Jose). Supplier names differ by city: in CDMX/Guadalajara many are "Calii MTY", Arca is FEMSA in CDMX.
+- **Correction by Jose (2026-12-16): the Mon/Tue weekly racks are abarrotes only, no dairy.** Dairy goes with Frescos on
+  Wed/Thu. The dairy + bread suggestion above is superseded. Retest (abarrotes, room temperature, no dairy; 300 slots =
+  2 days x 150; Contry has no Monday):
+  - Bread and tortilla suppliers (<=7 days): 13-46 SKUs per hub, 98-100% covered with 139-324 slots. Includes every
+    tier 0 and <=5-day abarrote. Condesa's 39 bread SKUs are all in locations with no rule.
+  - Bread + all tier 1: 80-356 SKUs, 20-58% covered. All abarrotes <=7 days: 154-462 SKUs, 40-71%.
+  - Tier 0 + tier 1 limited to <=7 days: 2-63 SKUs, 95-100% (Zapopan 60%).
+  - Suggested (awaiting Jose): bread and tortillas first, then fill the free slots with the best tier 1 racks.
+  - 35-65 dairy SKUs per hub sit on normal racks as "Ambiente"; they are not in the cold room visit, only in the monthly one.
 - No confirmations have arrived since Dec 7 (checked Dec 15).
 - 20 of 504 recognised racks hold more than 100 SKUs with stock (9 in Zapopan), so few need splitting.
 
