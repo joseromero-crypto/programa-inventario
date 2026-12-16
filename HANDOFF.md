@@ -15,6 +15,12 @@ Generator details: `src/generator/README.md`.
 - `npm test`: 136 passing. `npm run build`: green. Migrations 0001–0010 applied.
 - **Local preview:** `.claude/launch.json` → `dev` on port 5180.
 
+## 2026-12-16 — final spec written
+**`docs/inventarioConf-app-spec.md` is the spec to build from; it wins over the notes below.** No app code yet. Next: phase 1.
+- The 2026-12-16 bread numbers below are too low: that test treated "24" (°C) as refrigerated and missed the fresh bread. Corrected
+  figures are in the spec (22-66 bread/tortilla and tier 0 SKUs per hub; two days cover 97-100%, Condesa not measurable yet).
+- Agreed: priority 1 and 2 are separate because Contry only has Tuesday; stock storage split; original files kept in Storage.
+
 ## 2026-12-15 — scope for the full app (Jose's decisions; build happens in a separate task)
 The app gets built now, so it is ready when the sorting is. Decided:
 - **Structure guide:** hub → aisle → rack → level with assigned SKUs and counts at each step. 3D view = future.
