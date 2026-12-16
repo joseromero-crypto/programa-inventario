@@ -70,7 +70,7 @@ The check mark never changes coverage, performance or the plan.
 Aisle A can hold both the cold room and abarrotes shelves. Jose (2026-12-16): the category tells them apart, in every hub.
 - **Rule:** assembly category Carnes and not frozen = cold room, **whatever its aisle code**. Abarrotes in the same aisle = normal shelves.
   Masterview's Carnes includes dairy and deli; all of them are 1 °C. On aisle A, every abarrote is at room temperature.
-- "Whatever its aisle code" is Claude's extension **(default)**, because in the sorting of Dec 16 the cold products are not always on A:
+- "Whatever its aisle code" was confirmed by Jose, because in the sorting of Dec 16 the cold products are not always on A:
 
 | Hub | Where its 1 °C Carnes products are (products) |
 |---|---|
@@ -79,13 +79,14 @@ Aisle A can hold both the cold room and abarrotes shelves. Jose (2026-12-16): th
 | Guadalupe | A 369, A01 46, "1" 21 |
 | San Nicolás | **"2" 506** |
 | Avícola | **LACTEOS 310**, A01 62, A06 34, A02 28 |
-| Condesa | **CAM-2 223, CAM2 214** (same place, two spellings), V 25 |
+| Condesa | **CAM-2 223, CAM2 214** , V 25 |
 | Zapopan | **B 436**, A 18 |
 
 - The cold room is still visited in two halves, never more: "Frescos parte 1" on Wednesday and "parte 2" on Thursday, as in the sheets. Each
   counts as half the load. The app doesn't divide it by rack, because positions inside the cold room aren't reliable **(default)**.
-- **Special codes** (C2, D1 and others, probably headers): until the sorting is final, a code with no rule counts as one rack of its own,
-  so its products can be priority **(default)**. Configuración lists these codes so the admin can give them a type.
+- **Special codes** (C2, D1, CABECERA H… probably headers) are **aisles like any other** (Jose, 2026-12-16): position C2-2-1 = aisle C2, rack 2,
+  level 1, so its racks are C2-1 and C2-2. They get scheduled and can be priority without needing a rule. Configuración lists them so the
+  admin can change their type (shelf, cold room, freezer, ignore). Never merge similar codes (CAM-2 / CAM2) automatically.
 
 ### Test with real data (sorting of Dec 16; 150 slots per day is an assumption)
 Starting rules above, abarrotes in aisle A counted as shelves.
@@ -129,8 +130,9 @@ Admin shows the database size.
 534 confirmed, 3,720 with stock, 3,291 with stock and not confirmed. This matches the size estimate above.
 - **The file doesn't say which hub it is.** The uploader picks the hub and the app checks it against the logins in "Registrado por"
   (`aux.inventario.cu` = Cumbres; `ic_logins` has them all). Mismatch = rejected. No known login in the file = ask to confirm.
-- **There is no date column either.** Date = "Vida anaquel usuarios (min. fecha)" minus "(min. días)"; every row gives Dec 15. It must agree
-  with the date in "Actualización confirmación", or the file is rejected.
+- **There is no date column either.** The upload screen proposes the download date minus one day (from the file name when it has it, else
+  today), and the uploader can change it: a file downloaded on Monday can be Friday's. The app then checks it against the dates in
+  "Actualización confirmación" and doesn't accept the file if they differ. With no confirmations in the file, the uploader confirms the date.
 - Confirmed = "Registrado por" not empty. A confirmed 0 is a real confirmation.
 
 | Keep | Columns |
@@ -170,7 +172,7 @@ tests pass.
 ## 8. To fix before launch
 - [x] San Nicolás's sorting: re-uploaded complete (4,889 rows on Dec 16).
 - [x] Aisle A: category decides, in every hub.
-- [ ] Confirm with each hub that the table in section 3 is really its cold room (Contry above all).
+- [x] Cold room aisles in section 3, including A in Contry: confirmed by Jose (2026-12-16).
 - [ ] Special codes (C2, D1…): the hubs are still perfecting the sorting; give each a type in Configuración.
 - [ ] Type each hub's capacities in the app.
 - [ ] Regenerate every plan when the sorting is clean.

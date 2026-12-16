@@ -26,7 +26,7 @@ Generator details: `src/generator/README.md`.
   This replaces the global filters with hub overrides below. Bread and tortilla suppliers are level 1, not 2.
 - **Cold room = category, in every hub.** Data check: the 1 °C Carnes products sit on A only in Contry, Cumbres and Guadalupe. San Nicolás
   uses "2", Avícola LACTEOS, Condesa CAM-2/CAM2, Zapopan B. The live location rules are wrong for all but Cumbres; phase 1 fixes them.
-- **San Nicolás's sorting is complete now** (4,889 rows). C2, D1 and similar are probably headers; the sortings are still being perfected.
+- **San Nicolás's sorting is complete now** (4,889 rows). C2, D1 and similar are aisles with their own racks (C2-2-1 = aisle C2, rack 2, level 1), probably headers; the sortings are still being perfected.
 - **Real Registro file received** (Cumbres, Dec 15). It has no hub or date column; the spec says how to get both.
 - Confirmations are arriving again: they reach Dec 14 (Dec 8-14 loaded, about 2,600-4,100 a workday).
 
