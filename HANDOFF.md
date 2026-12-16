@@ -4,14 +4,14 @@ Newest first. Spec: `docs/inventarioConf-app-spec.md` (wins). Before it: `docs/i
 Generator details: `src/generator/README.md`.
 
 ## 2026-12-16 — phase 1 of the full app built (`docs/inventarioConf-app-spec.md`)
-**Local only. Migration 0011 and `ic-admin` are NOT live; both wait for Jose's yes.** 169 tests pass, build green, screens
-checked on desktop and phone against a local copy of the data (no live writes).
+**Migration 0011 is applied and `ic-admin` is deployed on `armado-ch` (2026-12-16, with Jose's yes).** Checked live: rules and days
+seeded, weekly capacities unchanged, anon can't read PINs or write, a wrong PIN gets 401, and the new screens load the live data.
+Saving with the real admin PIN has not been tried yet. 169 tests pass, build green.
 
-**Go live, in this order** (the new app reads columns that 0011 adds, so don't push before it):
-1. `npx supabase db push --remote --include-all` (add `--dry-run` first; only 0011 is new; the two `sh_*` files are placeholders for another app's migrations, already applied).
-2. `npx supabase functions deploy ic-admin`
-3. Push from GitHub Desktop, soon after: the app online now doesn't know the new cold-room rule and would count frozen Carnes as cold room.
-4. Generate new drafts. Saved plans are not changed (Contry's old draft keeps its old layers).
+**Left for Jose**
+1. Push from GitHub Desktop soon: until then the app online doesn't know the new cold-room rule and would count frozen Carnes as
+   cold room. Don't generate drafts from it before the push.
+2. Then generate new drafts. Saved plans are not changed (Contry's old draft keeps its old layers).
 
 **What's new**
 - **Lista de prioridad** (per hub, admin PIN): rules, hand-picked/excluded SKUs and racks, live SKUs/Estantes tabs, copy to other hubs. Starting rules are rows in `ic_priority_rules`.
