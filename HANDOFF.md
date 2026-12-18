@@ -3,6 +3,11 @@
 Newest first. Spec: `docs/inventarioConf-app-spec.md` (wins). Before it: `docs/inventarioConf-v1-plan.md` (hub-rules `docs/inventarioConf-hub-rules.md` wins where they differ).
 Generator details: `src/generator/README.md`.
 
+## Rule for every session (Jose, 2026-12-18): the current data is not correct
+The sorting isn't final. Build the skeleton: the app must work from whatever data exists and from the inputs typed in it. Every rack, count,
+coverage table and suggested move in these notes and in the spec is provisional: don't design for it, report it or ask Jose to act on it.
+He will say when the data is correct; drafts are generated then.
+
 ## 2026-12-18 — completing the catalogue is the rule; capacity is a guide (Jose)
 - Every rack already got a day regardless of capacity; what changed is the report and the words. Plan now opens with **"Catálogo: X de Y
   productos tienen día"** and the reasons for the rest (`src/generator/catalogue.ts`), instead of "Sobrecarga". Capacity reads "guía".
