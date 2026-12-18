@@ -8,9 +8,10 @@ The sorting isn't final. Build the skeleton: the app must work from whatever dat
 coverage table and suggested move in these notes and in the spec is provisional: don't design for it, report it or ask Jose to act on it.
 He will say when the data is correct; drafts are generated then.
 
-## 2026-12-18 — phase 3 built: daily files. NOT live yet
-**Migration 0012 is not applied and `ic-daily` is not deployed: both wait for Jose's yes.** Until then the upload screen can't load anything;
-the other screens work as before. Order: apply 0012, deploy `ic-daily`, then Jose pushes. No other function changed.
+## 2026-12-18 — phase 3 built: daily files. Database and function are live
+**Migration 0012 is applied and `ic-daily` is deployed on `armado-ch` (2026-12-18, with Jose's yes).** Checked live: confirmations and every
+hub's stock unchanged, the new tables and the bucket closed to anon, no PIN or a wrong PIN gets 401. **No file has been uploaded live yet:**
+the first one (PIN, gzip to the bucket, load) is the real test. **Left for Jose:** push, then upload the Cumbres file of Dec 17.
 - **Administración** (`src/pages/admin.ts`, asked by Jose): one button on the main menu with three tabs: **Hubs** (the old Configuración de
   hubs), **Archivos** (upload) and **Datos** (the old Fuentes de datos). Fuentes de datos is gone from the menu and from each hub.
 - **Archivos** (`src/pages/archivos.ts`): one CSV per hub, the proposed day, no PIN.
