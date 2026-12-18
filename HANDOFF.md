@@ -6,8 +6,9 @@ Generator details: `src/generator/README.md`.
 ## 2026-12-18 — completing the catalogue is the rule; capacity is a guide (Jose)
 - Every rack already got a day regardless of capacity; what changed is the report and the words. Plan now opens with **"Catálogo: X de Y
   productos tienen día"** and the reasons for the rest (`src/generator/catalogue.ts`), instead of "Sobrecarga". Capacity reads "guía".
-- The weekly priority still stops at the guide: racks past it show "una vez por ciclo". **Open for Jose:** should level 1 always be weekly,
-  even past the guide? It matters in Contry (G-10, C-1, O-3: Tuesday 182 → about 400) and Zapopan (J-1, H-4: about 150 more over two days).
+- The weekly priority still stops at the guide: racks past it show "una vez por ciclo". **Decided by Jose (2026-12-18): that
+  limit stays**; never load a day past it to fit more priority racks (Contry's Tuesday stays at 182, not 400). The leftovers are fixed by
+  moving products: in Contry, 8 of the 10 are Marinela on G-10 (125 products), 1 on C-1 and 1 on O-3.
 - Products without a day (of the sorting, FyV excluded), real data: Contry 169, Cumbres 54, Guadalupe 93, San Nicolás 285, Avícola 92,
   Condesa 115, Zapopan 109. All are "sin posición", frozen without a freezer, or ignored codes: fixed in the sorting or Configuración.
 - What is missed in the cycle's last week isn't rescheduled (no weeks left); the next cycle covers it. Unchanged.
