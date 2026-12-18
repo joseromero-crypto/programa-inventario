@@ -13,7 +13,9 @@ He will say when the data is correct; drafts are generated then.
 the other screens work as before. Order: apply 0012, deploy `ic-daily`, then Jose pushes. No other function changed.
 - **Administración** (`src/pages/admin.ts`, asked by Jose): one button on the main menu with three tabs: **Hubs** (the old Configuración de
   hubs), **Archivos** (upload) and **Datos** (the old Fuentes de datos). Fuentes de datos is gone from the menu and from each hub.
-- **Archivos** (`src/pages/archivos.ts`): one CSV per hub, the proposed day, admin PIN once for all of them.
+- **Archivos** (`src/pages/archivos.ts`): one CSV per hub, the proposed day, no PIN.
+- **The admin PIN is asked to enter Administración** (Jose), kept only in memory (`src/lib/adminSession.ts`) until going back to the hubs or
+  reloading; uploads send it and the server checks it. Saving in Configuración and Lista de prioridad still asks for it.
 - **`ic-daily`** (`_shared/daily_file.ts`, `daily_handler.ts`): `POST ?hub=…&date=…`, the CSV as the body, `x-admin-pin` or `x-ingest-secret` (the
   automatic task, still on hold). Rejects missing columns, a cut file, another hub's logins, another day's confirmations. Answers 409 with
   `confirm` codes when the file can't prove its hub, its day, or has under half the products the hub had; resend with `&confirm=…`.

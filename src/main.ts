@@ -1,5 +1,6 @@
 import './styles/calii-theme.css';
 import './styles/app.css';
+import { clearAdminPin } from './lib/adminSession';
 import { back, startRouter, type View } from './router';
 import { renderHubPicker } from './pages/hubPicker';
 import { renderHubHome } from './pages/hubHome';
@@ -19,10 +20,11 @@ root.addEventListener('click', (e) => {
 });
 
 startRouter((view: View) => {
+  if (view.name === 'picker' || view.name === 'hub') clearAdminPin(); // left Administración
   switch (view.name) {
     case 'picker': return void renderHubPicker(root);
     case 'hub': return renderHubHome(root, view.hub);
-    case 'admin': return renderAdmin(root);
+    case 'admin': return void renderAdmin(root);
     case 'plan': return void renderPlan(root, view.hub);
     case 'prioridades': return void renderPrioridades(root, view.hub, view.admin);
     case 'configuracion': return void renderConfiguracion(root, view.hub, view.admin);

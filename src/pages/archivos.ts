@@ -1,10 +1,11 @@
 // Administración › Archivos (app spec, section 5): one Registro de inventario per hub. Whoever uploads
 // picks the file under its hub and checks the day; the Edge Function checks both against the file.
+import { adminPin } from '../lib/adminSession';
 import { proposedDate, uploadDaily, type Loaded } from '../lib/daily/upload';
 import { AdminError } from '../lib/plan/store';
 import { fetchFreshness, type HubFreshness } from '../lib/sources/freshness';
 import { formatDay, localDate, now } from '../lib/time';
-import { confirmDialog, errorBox, esc, fmtInt, pinDialog, toast } from '../ui';
+import { confirmDialog, errorBox, esc, fmtInt, toast } from '../ui';
 
 interface Row {
   hub: HubFreshness;
@@ -86,30 +87,28 @@ function wire(box: HTMLElement, rows: Row[]): void {
 
 async function send(box: HTMLElement, rows: Row[]): Promise<void> {
   const todo = ready(rows);
-  if (!todo.length) return;
-  const sent = await pinDialog({
-    title: todo.length === 1 ? 'Subir 1 archivo' : `Subir ${todo.length} archivos`,
-    text: todo.map((r) => `${r.hub.display_name}: ${formatDay(r.date)}`).join(' · '),
-    confirm: 'Subir',
-    run: async (pin) => {
-      for (const r of todo) {
-        try {
-          let x = await uploadDaily(pin, r.hub.hub_slug, r.date, r.file!);
-          if ('ask' in x) {
-            const yes = await confirmDialog({ title: r.hub.display_name, text: x.ask, confirm: 'Sí, subir', cancel: 'No subir' });
-            if (yes) x = await uploadDaily(pin, r.hub.hub_slug, r.date, r.file!, x.confirm);
-          }
-          r.result = 'ok' in x ? x : { error: x.ask };
-          if ('ok' in x && r.date >= (r.hub.file?.date ?? '')) r.hub.file = { date: r.date, loaded_at: now().toISOString(), rows: x.ok.rows, confirmed: x.ok.confirmed, with_stock: x.ok.with_stock, missed: x.ok.missed };
-        } catch (e) {
-          if (e instanceof AdminError && e.status === 401) throw e; // wrong PIN: ask again, nothing was sent
-          r.result = { error: (e as Error).message };
-        }
-        if (box.isConnected) paintRow(box, rows, rows.indexOf(r));
+  const pin = adminPin();
+  if (!todo.length || pin === null) return;
+  const b = box.querySelector<HTMLButtonElement>('[data-send]')!;
+  box.inert = true; // the chosen files can't change halfway
+  b.disabled = true;
+  for (const [i, r] of todo.entries()) {
+    b.textContent = todo.length === 1 ? 'Subiendo…' : `Subiendo ${i + 1} de ${todo.length}…`;
+    try {
+      let x = await uploadDaily(pin, r.hub.hub_slug, r.date, r.file!);
+      if ('ask' in x) {
+        const yes = await confirmDialog({ title: r.hub.display_name, text: x.ask, confirm: 'Sí, subir', cancel: 'No subir' });
+        if (yes) x = await uploadDaily(pin, r.hub.hub_slug, r.date, r.file!, x.confirm);
       }
-    },
-  });
-  if (!sent || !box.isConnected) return;
+      r.result = 'ok' in x ? x : { error: x.ask };
+      if ('ok' in x && r.date >= (r.hub.file?.date ?? '')) r.hub.file = { date: r.date, loaded_at: now().toISOString(), rows: x.ok.rows, confirmed: x.ok.confirmed, with_stock: x.ok.with_stock, missed: x.ok.missed };
+    } catch (e) {
+      r.result = { error: e instanceof AdminError && e.status === 401 ? 'El PIN ya no es válido. Vuelve a la lista de hubs y entra otra vez.' : (e as Error).message };
+    }
+    if (box.isConnected) paintRow(box, rows, rows.indexOf(r));
+  }
+  box.inert = false;
+  if (!box.isConnected) return;
   paintSend(box, rows);
   const bad = todo.filter((r) => r.result && 'error' in r.result).length;
   toast(bad === 0 ? 'Archivos subidos' : `${bad} de ${todo.length} no se ${bad === 1 ? 'subió' : 'subieron'}`);

@@ -1,7 +1,10 @@
 // Administración (app spec, section 6, screen 6): hubs, the day's files and the state of the data, in one
 // screen. Each tab loads the first time it opens; chosen files survive a change of tab. Datos reloads
-// every time, so it shows what was just uploaded.
-import { header } from '../ui';
+// every time, so it shows what was just uploaded. The admin PIN is asked to enter, and uploads use it.
+import { adminPin, setAdminPin } from '../lib/adminSession';
+import { checkAdminPin } from '../lib/plan/store';
+import { back } from '../router';
+import { header, pinDialog } from '../ui';
 import { renderArchivos } from './archivos';
 import { renderDatos } from './datos';
 import { ADMIN_TITLE } from './hubSwitch';
@@ -9,7 +12,18 @@ import { renderHubsConfig } from './hubsConfig';
 
 const TABS = [['hubs', 'Hubs', renderHubsConfig], ['archivos', 'Archivos', renderArchivos], ['datos', 'Datos', renderDatos]] as const;
 
-export function renderAdmin(root: HTMLElement): void {
+export async function renderAdmin(root: HTMLElement): Promise<void> {
+  if (adminPin() === null) {
+    root.innerHTML = `<main class="c-page c-page--wide">${header({ title: ADMIN_TITLE, back: 'Hubs' })}</main>`;
+    const ok = await pinDialog({
+      title: 'Entrar a Administración', text: 'Se pide una vez, hasta que vuelvas a la lista de hubs.', confirm: 'Entrar', busy: 'Revisando…',
+      run: async (pin) => {
+        await checkAdminPin(pin);
+        setAdminPin(pin);
+      },
+    });
+    if (!ok) return back();
+  }
   root.innerHTML = `
     <main class="c-page c-page--wide">
       ${header({ title: ADMIN_TITLE, back: 'Hubs' })}

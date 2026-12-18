@@ -45,6 +45,8 @@ export interface PinDialogOpts {
   confirm: string;
   /** Extra form fields above the PIN (e.g. the move target). */
   fieldsHtml?: string;
+  /** Button text while it runs. Default: 'Guardando…'. */
+  busy?: string;
   /** Which PIN the action takes. Default: the admin PIN. */
   pinLabel?: string;
   /** Runs the action. Throw to show the message in the dialog and keep it open. The PIN is never kept. */
@@ -99,7 +101,7 @@ export function pinDialog(o: PinDialogOpts): Promise<boolean> {
       }
       ok.disabled = true;
       const label = ok.textContent;
-      ok.textContent = 'Guardando…';
+      ok.textContent = o.busy ?? 'Guardando…';
       err.hidden = true;
       try {
         await o.run(pin.value.trim(), form);
