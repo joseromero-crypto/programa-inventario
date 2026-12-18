@@ -10,6 +10,7 @@ import { renderMiDia } from './pages/miDia';
 import { renderEstructura } from './pages/estructura';
 import { renderPrioridades } from './pages/prioridades';
 import { renderConfiguracion } from './pages/configuracion';
+import { renderDesempeno } from './pages/desempeno';
 import { renderSeguimiento } from './pages/seguimiento';
 
 const root = document.querySelector<HTMLDivElement>('#app');
@@ -30,6 +31,7 @@ startRouter((view: View) => {
     case 'configuracion': return void renderConfiguracion(root, view.hub, view.admin);
     case 'miDia': return void renderMiDia(root, view.hub);
     case 'estructura': return void renderEstructura(root, view.hub);
+    case 'desempeno': return void renderDesempeno(root, view.hub);
     case 'seguimiento': return void renderSeguimiento(root, view.hub);
   }
 });

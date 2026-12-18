@@ -8,6 +8,17 @@ The sorting isn't final. Build the skeleton: the app must work from whatever dat
 coverage table and suggested move in these notes and in the spec is provisional: don't design for it, report it or ask Jose to act on it.
 He will say when the data is correct; drafts are generated then.
 
+## 2026-12-18 — phase 4 built: Desempeño and recommended capacity
+No migration or deploy: both read `ic_conf_for_plan`. Tests with made-up data in `tests/desempeno.test.ts`.
+- **Desempeño** (`src/pages/desempeno.ts`, `src/lib/desempeno/`), in each hub, no PIN, like Seguimiento. Per person: median of different SKUs
+  confirmed per worked day and a bar per day against that weekday's capacity (last 4 weeks, up to yesterday or the last day with data).
+  With an active plan, also planned vs confirmed racks and products: a tiempo, tarde, otro rol, faltan. Same matching as Seguimiento.
+- **A draft never judges anyone**: without an active plan only the per-day part shows. Racks no longer in the sorting, the extra block and
+  days without data are left out. The cold room's two halves count their products once.
+- **Recomendada por día** in Configuración, next to the capacities: the same median. It is never applied by itself.
+- Checked live read-only, and with a saved draft shown as active only inside the browser tab. Not checked with a real active plan (none yet).
+- **All phases of the spec are built.** Later, per the spec: trend of deltas with receptions and weekly vs monthly confirmation; hub maps.
+
 ## 2026-12-18 — phase 3 built: daily files. Database and function are live
 **Migration 0012 is applied and `ic-daily` is deployed on `armado-ch` (2026-12-18, with Jose's yes).** Checked live: confirmations and every
 hub's stock unchanged, the new tables and the bucket closed to anon, no PIN or a wrong PIN gets 401. **No file has been uploaded live yet:**
@@ -28,7 +39,6 @@ the first one (PIN, gzip to the bucket, load) is the real test. **Left for Jose:
 - The file has no "Categoría Final": Contry's shared Calidad login is split with the Masterview's assembly category instead.
 - Format taken from `table-data - 2026-12-16T112619.249.csv` (Downloads): 4,889 rows, 46 columns, as in the spec. Jose sent a
   second example (`… 2026-12-18T115047.126.csv`): same columns, loads fully on PGlite. Nothing was loaded live; tests use made-up rows (`tests/daily.test.ts`).
-- **Next: phase 4**, Desempeño.
 
 ## 2026-12-18 — phase 2 built: Guía de estructura and Mi día
 No migration or deploy: both screens only read. Checked in the browser at phone and desktop size, empty states included; Mi día with a

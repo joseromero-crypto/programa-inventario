@@ -268,3 +268,9 @@ button.ic-unit:hover{background:var(--c-surface-hover);border-color:var(--c-line
 .ic-file{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 .ic-file:focus-visible+.c-btn{outline:2px solid var(--c-teal-dark);outline-offset:2px}
 .ic-file-name{overflow-wrap:anywhere}
+
+/* Desempeño: taller bars, with each weekday's capacity as a line over its column */
+.ic-spark--tall{height:96px;margin-top:var(--s-1)}
+.ic-spark-cap{position:absolute;left:0;right:0;height:2px;background:var(--c-ink);box-shadow:0 0 0 1px var(--c-surface);pointer-events:none}
+.ic-cap-key{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.ic-cap-key::before{content:"";width:14px;height:2px;background:var(--c-ink)}

@@ -3,10 +3,12 @@
 import type { GeneratorInput } from '../generator/types';
 import { compileRules, type LocationKind, type LocationRule } from '../lib/locationRules';
 import { setCodeKind, specialCodes } from '../lib/config/codes';
+import { fetchRecent } from '../lib/desempeno/data';
+import { perWorkedDay } from '../lib/desempeno/stats';
 import { loadGeneratorInput, type HubConfigRow, type RoleRow } from '../lib/plan/inputs';
 import { fetchPinStatus, saveLocationRules, saveSchedule, setHubPin } from '../lib/plan/store';
 import { weekdayOf } from '../lib/dayLabel';
-import { formatDateTime } from '../lib/time';
+import { formatDateTime, localDate, now } from '../lib/time';
 import type { HubRef } from '../router';
 import { errorBox, esc, fmtInt, header, pinDialog, toast } from '../ui';
 import { ADMIN_TITLE, mountHubSwitch } from './hubSwitch';
@@ -68,6 +70,7 @@ export async function renderConfiguracion(root: HTMLElement, hub: HubRef, admin 
     paintSchedule(box, st);
     paintRules(box, st);
     paintPin(box, st);
+    void fillRecommended(box, st);
   } catch (e) {
     if (box.isConnected) box.innerHTML = errorBox('No se pudo cargar la configuración', (e as Error).message);
   }
@@ -80,19 +83,30 @@ function paintSchedule(box: HTMLElement, st: State): void {
     <h2 class="c-h2">Capacidad y días</h2>
     <p class="c-help">Es una guía para repartir el trabajo: el plan siempre incluye todo el catálogo, aunque se pase. Son SKUs con stock por persona y día. Vacío o 0 = ese día no confirma.</p>
     <div class="c-table-wrap"><table class="c-table ic-caps">
-      <thead><tr><th>Rol</th>${WEEK.map((d) => `<th class="c-num">${esc(cap1(weekdayOf(d).slice(0, 3)))}</th>`).join('')}<th class="c-num">Semana</th></tr></thead>
+      <thead><tr><th>Rol</th>${WEEK.map((d) => `<th class="c-num">${esc(cap1(weekdayOf(d).slice(0, 3)))}</th>`).join('')}<th class="c-num">Semana</th><th class="c-num">Recomendada por día</th></tr></thead>
       <tbody>${st.roles.map((r) => `
         <tr><th scope="row">${esc(r.label)}</th>${WEEK.map((d) => {
           const v = st.caps.get(r.role_key)![d - 1]!;
           return `<td><input class="c-input c-input--sm ic-cap" type="number" inputmode="numeric" min="0" max="${MAX_SKUS}" data-role="${r.role_key}" data-dow="${d}" value="${v || ''}" placeholder="0" aria-label="${esc(`${r.label}, ${weekdayOf(d)}`)}"></td>`;
-        }).join('')}<td class="c-num"><b data-total="${r.role_key}"></b></td></tr>`).join('')}</tbody>
+        }).join('')}<td class="c-num"><b data-total="${r.role_key}"></b></td><td class="c-num" data-rec="${r.role_key}"><span class="ic-muted">Leyendo…</span></td></tr>`).join('')}</tbody>
     </table></div>
+    <p class="c-help">La recomendada es lo que cada persona confirma de verdad: la mediana de productos por día trabajado en las últimas 4 semanas. No se aplica sola.</p>
     <h3 class="ic-subhead">Semana del auxiliar de inventarios</h3>
     <div class="ic-tasks">${TASKS.map(([key, label, help]) => `
       <div class="c-field"><span class="c-label">${esc(label)}<span class="ic-when">${esc(help)}</span></span>
         <div class="ic-chipset" role="group" aria-label="${esc(label)}">${WEEK.slice(0, 6).map((d) => `<button class="c-chip ic-chip${st.days[key].includes(d) ? ' is-active' : ''}" data-act="day" data-task="${key}" data-dow="${d}" aria-pressed="${st.days[key].includes(d)}">${esc(weekdayOf(d))}</button>`).join('')}</div></div>`).join('')}</div>
     <div data-schedule-foot></div>`;
   scheduleFoot(box, st);
+}
+
+/** Reads the last 4 weeks after the page shows: a few thousand rows that nothing else here needs. */
+async function fillRecommended(box: HTMLElement, st: State): Promise<void> {
+  const recent = await fetchRecent(st.hub.hub_slug, st.roles.map((r) => r.role_key), st.cfg.workdays, localDate(now())).catch(() => null);
+  for (const r of st.roles) {
+    const cell = box.querySelector<HTMLElement>(`[data-rec="${r.role_key}"]`);
+    const rec = recent && perWorkedDay(recent.days.get(r.role_key) ?? []);
+    if (cell) cell.innerHTML = !recent ? 'No se pudo leer' : rec ? `<b>${fmtInt(rec.perDay)}</b><span class="ic-when">${fmtInt(rec.worked)} ${rec.worked === 1 ? 'día' : 'días'}</span>` : '<span class="ic-muted">Sin datos</span>';
+  }
 }
 
 function scheduleFoot(box: HTMLElement, st: State): void {
