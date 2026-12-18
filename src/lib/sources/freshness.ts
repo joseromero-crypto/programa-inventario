@@ -1,4 +1,4 @@
-// Admin › Fuentes data from ic_source_freshness(). Also syncs the server clock.
+// Administración › Datos, from ic_source_freshness(). Also syncs the server clock.
 import { supabase } from '../supabase';
 import { setServerNow } from '../time';
 

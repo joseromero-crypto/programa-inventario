@@ -11,7 +11,9 @@ He will say when the data is correct; drafts are generated then.
 ## 2026-12-18 — phase 3 built: daily files. NOT live yet
 **Migration 0012 is not applied and `ic-daily` is not deployed: both wait for Jose's yes.** Until then the upload screen can't load anything;
 the other screens work as before. Order: apply 0012, deploy `ic-daily`, then Jose pushes. No other function changed.
-- **Archivos del día** (`src/pages/archivos.ts`, from Fuentes de datos): one CSV per hub, the proposed day, admin PIN once for all of them.
+- **Administración** (`src/pages/admin.ts`, asked by Jose): one button on the main menu with three tabs: **Hubs** (the old Configuración de
+  hubs), **Archivos** (upload) and **Datos** (the old Fuentes de datos). Fuentes de datos is gone from the menu and from each hub.
+- **Archivos** (`src/pages/archivos.ts`): one CSV per hub, the proposed day, admin PIN once for all of them.
 - **`ic-daily`** (`_shared/daily_file.ts`, `daily_handler.ts`): `POST ?hub=…&date=…`, the CSV as the body, `x-admin-pin` or `x-ingest-secret` (the
   automatic task, still on hold). Rejects missing columns, a cut file, another hub's logins, another day's confirmations. Answers 409 with
   `confirm` codes when the file can't prove its hub, its day, or has under half the products the hub had; resend with `&confirm=…`.

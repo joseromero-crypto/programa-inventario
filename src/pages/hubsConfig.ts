@@ -1,4 +1,4 @@
-// Admin › Configuración de hubs: every hub in one table, to see what is still missing and open either screen.
+// Administración › Hubs: every hub in one table, to see what is still missing and open either screen.
 // Codes need each hub's sorting file, so that column fills in after the rest.
 import { specialCodes, untyped } from '../lib/config/codes';
 import type { LocationRule } from '../lib/locationRules';
@@ -10,8 +10,7 @@ import { fetchSorting } from '../lib/sources/sorting';
 import { supabase } from '../lib/supabase';
 import { formatDateTime } from '../lib/time';
 import { go } from '../router';
-import { errorBox, esc, fmtInt, header } from '../ui';
-import { ADMIN_TITLE } from './hubSwitch';
+import { errorBox, esc, fmtInt } from '../ui';
 
 interface HubRow { hub_slug: string; display_name: string; priority_days: number[] }
 interface RoleCap { hub_slug: string; capacity_by_day: number[] }
@@ -26,13 +25,9 @@ const sub = (text: string) => `<span class="ic-when">${esc(text)}</span>`;
 const missing = (text: string) => `<span class="c-tag c-tag--ink">${esc(text)}</span>`;
 const count = (n: number, one: string, many: string) => `${fmtInt(n)} ${n === 1 ? one : many}`;
 
-export async function renderHubsConfig(root: HTMLElement): Promise<void> {
-  root.innerHTML = `
-    <main class="c-page c-page--wide">
-      ${header({ title: ADMIN_TITLE, sub: 'Qué tiene cada hub y qué le falta.', back: 'Hubs' })}
-      <div class="ic-stack" id="hubs-config"><div class="c-skeleton" style="height:420px"></div></div>
-    </main>`;
-  const box = root.querySelector<HTMLElement>('#hubs-config')!;
+export async function renderHubsConfig(box: HTMLElement): Promise<void> {
+  box.className = 'ic-stack';
+  box.innerHTML = '<div class="c-skeleton" style="height:420px"></div>';
   try {
     const [hubs, roles, prio, picks, rules, pins] = await Promise.all([
       rows<HubRow>(supabase.from('ic_hub_config').select('hub_slug, display_name, priority_days').eq('in_plan', true).eq('active', true).order('sort_order').order('hub_slug')),

@@ -1,11 +1,10 @@
-// Admin › Fuentes (phase 0.5): freshness of sorting, Masterview and confirmations, per hub.
+// Administración › Datos: freshness of sorting, Masterview and confirmations, per hub.
 import { supabase } from '../lib/supabase';
 import { compileRules, unmatchedCodes, type LocationRule } from '../lib/locationRules';
 import { fetchFreshness, type Freshness, type HubFreshness } from '../lib/sources/freshness';
 import { fetchSorting, fetchSortingVersion, summarizeSorting } from '../lib/sources/sorting';
 import { ageInDays, formatDateTime, formatDay, formatShortDay, localDate, now, relativeDays, workdaysBetween } from '../lib/time';
-import { go, type HubRef } from '../router';
-import { errorBox, esc, fmtInt, fmtPct, header } from '../ui';
+import { errorBox, esc, fmtInt, fmtPct } from '../ui';
 
 const SORTING_STALE_DAYS = 21;
 const CONF_STALE_WORKDAYS = 2; // Mon–Fri only
@@ -32,13 +31,9 @@ function age(iso: string | null): { days: number | null; text: string } {
 
 // ───────────────────────── page ─────────────────────────
 
-export async function renderFuentes(root: HTMLElement, hub?: HubRef): Promise<void> {
-  root.innerHTML = `
-    <main class="c-page">
-      ${header({ title: 'Fuentes de datos', sub: hub ? hub.display_name : 'Todos los hubs', back: hub ? hub.display_name : 'Hubs' })}
-      <div class="ic-stack" id="fuentes"><div class="c-skeleton" style="height:180px"></div><div class="c-skeleton" style="height:420px"></div></div>
-    </main>`;
-  const box = root.querySelector<HTMLElement>('#fuentes')!;
+export async function renderDatos(box: HTMLElement): Promise<void> {
+  box.className = 'ic-cards';
+  box.innerHTML = '<div class="c-skeleton" style="height:420px"></div>';
 
   let fresh: Freshness;
   let rules: HubRule[];
@@ -51,14 +46,13 @@ export async function renderFuentes(root: HTMLElement, hub?: HubRef): Promise<vo
     fresh = f;
     rules = r.data as HubRule[];
   } catch (e) {
-    if (box.isConnected) box.innerHTML = errorBox('No se pudieron cargar las fuentes', (e as Error).message);
+    if (box.isConnected) box.innerHTML = errorBox('No se pudo cargar el estado de los datos', (e as Error).message);
     return;
   }
   if (!box.isConnected) return; // user navigated away
 
-  const hubs = fresh.hubs.filter((h) => h.in_plan && (!hub || h.hub_slug === hub.hub_slug));
-  box.innerHTML = `<button class="c-btn c-btn--teal c-btn--block" data-upload>Subir archivos del día</button>${sharedCard(fresh)}${hubs.map((h) => hubCard(h)).join('')}`;
-  box.querySelector('[data-upload]')!.addEventListener('click', () => go({ name: 'archivos', hub }));
+  const hubs = fresh.hubs.filter((h) => h.in_plan);
+  box.innerHTML = sharedCard(fresh) + hubs.map((h) => hubCard(h)).join('');
 
   // Sorting files load per hub and fill in as they arrive.
   await Promise.all(hubs.map(async (h) => {

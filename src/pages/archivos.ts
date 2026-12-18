@@ -1,11 +1,10 @@
-// Admin › Archivos del día (app spec, section 5): one Registro de inventario per hub. Whoever uploads
+// Administración › Archivos (app spec, section 5): one Registro de inventario per hub. Whoever uploads
 // picks the file under its hub and checks the day; the Edge Function checks both against the file.
 import { proposedDate, uploadDaily, type Loaded } from '../lib/daily/upload';
 import { AdminError } from '../lib/plan/store';
 import { fetchFreshness, type HubFreshness } from '../lib/sources/freshness';
 import { formatDay, localDate, now } from '../lib/time';
-import type { HubRef } from '../router';
-import { confirmDialog, errorBox, esc, fmtInt, header, pinDialog, toast } from '../ui';
+import { confirmDialog, errorBox, esc, fmtInt, pinDialog, toast } from '../ui';
 
 interface Row {
   hub: HubFreshness;
@@ -14,21 +13,17 @@ interface Row {
   result: { ok: Loaded } | { error: string } | null;
 }
 
-export async function renderArchivos(root: HTMLElement, hub?: HubRef): Promise<void> {
-  root.innerHTML = `
-    <main class="c-page">
-      ${header({ title: 'Archivos del día', sub: hub ? hub.display_name : 'Todos los hubs', back: 'Fuentes de datos' })}
-      <div class="ic-stack" id="archivos"><div class="c-skeleton" style="height:420px"></div></div>
-    </main>`;
-  const box = root.querySelector<HTMLElement>('#archivos')!;
+export async function renderArchivos(box: HTMLElement): Promise<void> {
+  box.className = 'ic-cards';
+  box.innerHTML = '<div class="c-skeleton" style="height:420px"></div>';
   try {
     const fresh = await fetchFreshness();
     if (!box.isConnected) return;
-    const rows = fresh.hubs.filter((h) => h.in_plan && (!hub || h.hub_slug === hub.hub_slug)).map((h): Row => ({ hub: h, file: null, date: '', result: null }));
+    const rows = fresh.hubs.filter((h) => h.in_plan).map((h): Row => ({ hub: h, file: null, date: '', result: null }));
     box.innerHTML = `
-      <p class="c-help">El Registro de inventario completo de cada hub, tal como se descarga de Retool en CSV. Subir otra vez el mismo día reemplaza su stock.</p>
+      <p class="c-help ic-cards-all">El Registro de inventario completo de cada hub, tal como se descarga de Retool en CSV. Subir otra vez el mismo día reemplaza su stock.</p>
       ${rows.map((_, i) => `<article class="c-card ic-card" data-row="${i}"></article>`).join('')}
-      <div class="ic-actions"><button class="c-btn c-btn--teal c-btn--block" data-send></button></div>`;
+      <div class="ic-cards-all"><button class="c-btn c-btn--teal c-btn--block" data-send></button></div>`;
     rows.forEach((_, i) => paintRow(box, rows, i));
     paintSend(box, rows);
     wire(box, rows);

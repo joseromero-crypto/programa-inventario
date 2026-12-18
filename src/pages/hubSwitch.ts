@@ -1,10 +1,10 @@
-// Top of Configuración and Lista de prioridad when the admin comes from "Configuración de hubs":
+// Top of Configuración and Lista de prioridad when the admin comes from Administración:
 // change hub or screen without going back. Replaces the history entry, so back returns to the overview.
 import { supabase } from '../lib/supabase';
 import { replace, type HubRef } from '../router';
 import { confirmDialog, esc } from '../ui';
 
-export const ADMIN_TITLE = 'Configuración de hubs';
+export const ADMIN_TITLE = 'Administración';
 const SCREENS = [['configuracion', 'Configuración'], ['prioridades', 'Lista de prioridad']] as const;
 type Screen = (typeof SCREENS)[number][0];
 

@@ -4,13 +4,11 @@ export interface HubRef { hub_slug: string; display_name: string }
 export type View =
   | { name: 'picker' }
   | { name: 'hub'; hub: HubRef }
-  | { name: 'fuentes'; hub?: HubRef }
-  | { name: 'archivos'; hub?: HubRef }
+  | { name: 'admin' }
   | { name: 'plan'; hub: HubRef }
   | { name: 'miDia'; hub: HubRef }
   | { name: 'estructura'; hub: HubRef }
-  | { name: 'hubsConfig' }
-  /** admin: opened from Configuración de hubs, with the hub selector on top. */
+  /** admin: opened from Administración, with the hub selector on top. */
   | { name: 'prioridades'; hub: HubRef; admin?: boolean }
   | { name: 'configuracion'; hub: HubRef; admin?: boolean }
   | { name: 'seguimiento'; hub: HubRef };

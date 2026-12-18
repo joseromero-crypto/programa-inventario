@@ -8,7 +8,7 @@
 .ic-muted{color:var(--c-muted);font-weight:500}
 .ic-ok{font-size:var(--fs-sm);font-weight:700;color:var(--c-teal-dark)}
 
-/* Fuentes cards */
+/* Administración › Datos cards */
 .ic-card{padding:var(--s-5);display:flex;flex-direction:column;gap:var(--s-2)}
 .ic-subhead{font-size:14px;font-weight:800;margin-top:var(--s-3)}
 .ic-subhead .ic-muted{font-weight:500}
@@ -242,7 +242,7 @@ button.ic-unit:hover{background:var(--c-surface-hover);border-color:var(--c-line
   .ic-rule-ctl{width:100%}
 }
 
-/* Configuración de hubs */
+/* Administración › Hubs */
 .ic-switch{display:grid;grid-template-columns:minmax(200px,280px) minmax(0,380px);gap:var(--s-3);align-items:end;margin-bottom:var(--s-4)}
 .ic-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 .ic-hubs tbody th{text-align:left;background:transparent;color:var(--c-ink);font-size:15px;white-space:nowrap;border-top:1px solid var(--c-line)}
@@ -260,7 +260,11 @@ button.ic-unit:hover{background:var(--c-surface-hover);border-color:var(--c-line
   .ic-hubs-go .c-btn{flex:1}
 }
 
-/* Archivos del día: the native file input stays focusable behind its label */
+/* Administración › Archivos and Datos: one column on a phone, more when there is room */
+.ic-cards{display:grid;gap:var(--s-4);grid-template-columns:repeat(auto-fill,minmax(min(320px,100%),1fr));align-items:start}
+.ic-cards>*{min-width:0}
+.ic-cards-all,.ic-cards>.c-highlight{grid-column:1/-1}
+/* Archivos: the native file input stays focusable behind its label */
 .ic-file{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 .ic-file:focus-visible+.c-btn{outline:2px solid var(--c-teal-dark);outline-offset:2px}
 .ic-file-name{overflow-wrap:anywhere}
