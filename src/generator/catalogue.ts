@@ -4,7 +4,8 @@ import { normalizeName } from './match';
 import type { Normalized } from './normalize';
 import type { CatalogueReport, MissingCode, Sku, Slot } from './types';
 
-const idOf = (k: Sku) => k.sku ?? `?${normalizeName(k.name) || k.barcode}`;
+/** A product's identity in the plan: its Calii SKU, or its name (or barcode) when Masterview doesn't have it. */
+export const idOf = (k: Sku) => k.sku ?? `?${normalizeName(k.name) || k.barcode}`;
 
 export function catalogueReport(norm: Pick<Normalized, 'units' | 'unplaced'>, slots: Slot[]): CatalogueReport {
   const visited = new Set(slots.flatMap((s) => s.items.map((i) => i.unitKey)));

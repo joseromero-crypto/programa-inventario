@@ -118,6 +118,7 @@ export function normalize(input: NormalizeInput): Normalized {
       temp: tempClass(x.r.temp),
       tier: sku !== null ? input.tiers(sku) : { tier0: false, sales: null, rank: null },
       positive: q === undefined ? ratio : q > 0 ? 1 : 0,
+      pos: { aisle: normalizeCode(x.r.pasillo), estante: String(x.r.estante ?? '').trim(), nivel: String(x.r.nivel ?? '').trim() },
     };
   };
   const exc = (code: PlanException['code'], x: (typeof kept)[number], rawPos: string, unitKey: string | null, aisle: string | null = null) =>

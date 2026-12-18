@@ -6,7 +6,8 @@ export type View =
   | { name: 'hub'; hub: HubRef }
   | { name: 'fuentes'; hub?: HubRef }
   | { name: 'plan'; hub: HubRef }
-  | { name: 'ruta'; hub: HubRef }
+  | { name: 'miDia'; hub: HubRef }
+  | { name: 'estructura'; hub: HubRef }
   | { name: 'hubsConfig' }
   /** admin: opened from Configuración de hubs, with the hub selector on top. */
   | { name: 'prioridades'; hub: HubRef; admin?: boolean }

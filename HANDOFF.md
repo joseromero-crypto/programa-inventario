@@ -8,6 +8,20 @@ The sorting isn't final. Build the skeleton: the app must work from whatever dat
 coverage table and suggested move in these notes and in the spec is provisional: don't design for it, report it or ask Jose to act on it.
 He will say when the data is correct; drafts are generated then.
 
+## 2026-12-18 — phase 2 built: Guía de estructura and Mi día
+No migration or deploy: both screens only read. Checked in the browser at phone and desktop size, empty states included; Mi día with a
+made-up plan kept in the browser (nothing was saved on the live database). Tests use made-up fixtures (`tests/midia.test.ts`).
+- **Guía de estructura** (`src/pages/estructura.ts`, `src/lib/estructura/tree.ts`): hub → aisle → rack → level → products, totals at each
+  step. Built from `normalize()` and `priorityList()`; tests check that it matches the plan's catalogue and priority racks. Priority
+  levels read "prioridad 1 / 2" here, because "nivel" is the shelf's level.
+- **Mi día** (`src/pages/miDia.ts`, replaces `ruta.ts`): person and day, racks in walking order with a check mark, and Pendientes
+  (`src/lib/midia/pending.ts`). The marks live only on that device, per hub and active plan (`src/lib/midia/checks.ts`).
+- **Pendientes, how it decides:** a product stays until anyone confirms it, counting from the Monday of the rack's latest visit. "Yesterday" =
+  the hub's last workday (Friday's data is enough on Monday). The cold room is judged after its second half. Quantity = last confirmed, so
+  products with no known quantity aren't listed until phase 3 brings daily stock; neither are products without estante.
+- `Sku.pos` is new in the generator types: where the sorting puts the product, for screens only.
+- **Next: phase 3**, daily files. Pendientes should then use the day's stock instead of the last confirmed quantity.
+
 ## 2026-12-18 — completing the catalogue is the rule; capacity is a guide (Jose)
 - Every rack already got a day regardless of capacity; what changed is the report and the words. Plan now opens with **"Catálogo: X de Y
   productos tienen día"** and the reasons for the rest (`src/generator/catalogue.ts`), instead of "Sobrecarga". Capacity reads "guía".
@@ -18,7 +32,6 @@ He will say when the data is correct; drafts are generated then.
   Condesa 115, Zapopan 109. All are "sin posición", frozen without a freezer, or ignored codes: fixed in the sorting or Configuración.
 - What is missed in the cycle's last week isn't rescheduled (no weeks left); the next cycle covers it. Unchanged.
 - No migration or deploy needed. The weekly close still says "por encima de su capacidad" (Edge Function text; change it on the next deploy).
-- **Next: phase 2**, Guía de estructura and Mi día.
 
 ## 2026-12-16 — phase 1 of the full app built (`docs/inventarioConf-app-spec.md`)
 **Migration 0011 is applied and `ic-admin` is deployed on `armado-ch` (2026-12-16, with Jose's yes).** Checked live: rules and days

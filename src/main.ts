@@ -5,7 +5,8 @@ import { renderHubPicker } from './pages/hubPicker';
 import { renderHubHome } from './pages/hubHome';
 import { renderFuentes } from './pages/fuentes';
 import { renderPlan } from './pages/plan';
-import { renderRuta } from './pages/ruta';
+import { renderMiDia } from './pages/miDia';
+import { renderEstructura } from './pages/estructura';
 import { renderPrioridades } from './pages/prioridades';
 import { renderConfiguracion } from './pages/configuracion';
 import { renderHubsConfig } from './pages/hubsConfig';
@@ -27,7 +28,8 @@ startRouter((view: View) => {
     case 'hubsConfig': return void renderHubsConfig(root);
     case 'prioridades': return void renderPrioridades(root, view.hub, view.admin);
     case 'configuracion': return void renderConfiguracion(root, view.hub, view.admin);
-    case 'ruta': return void renderRuta(root, view.hub);
+    case 'miDia': return void renderMiDia(root, view.hub);
+    case 'estructura': return void renderEstructura(root, view.hub);
     case 'seguimiento': return void renderSeguimiento(root, view.hub);
   }
 });

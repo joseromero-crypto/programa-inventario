@@ -140,6 +140,8 @@ export interface Sku {
   tier: TierInfo;
   /** 1 = has stock, 0 = none, ratio for unknown. */
   positive: number;
+  /** Where the sorting puts it, as written there. For the screens; the plan never uses it. */
+  pos?: { aisle: string; estante: string; nivel: string };
 }
 
 export interface Unit {

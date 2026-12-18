@@ -376,7 +376,7 @@ async function onActivate(box: HTMLElement, st: State): Promise<void> {
     title: 'Activar plan',
     text: st.active
       ? `El borrador pasa a ser el plan de ${st.hub.display_name}. El plan activo (ciclo ${st.active.cycleNo}) se cierra tal como está: las semanas pasadas no se reescriben.`
-      : `El borrador pasa a ser el plan de ${st.hub.display_name} y aparece en la Ruta del día.`,
+      : `El borrador pasa a ser el plan de ${st.hub.display_name} y aparece en Mi día.`,
     confirm: 'Activar',
     run: async (pin) => {
       await activatePlan(pin, draft.id!);

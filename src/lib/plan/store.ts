@@ -42,7 +42,7 @@ export async function fetchActivePlanHead(hubSlug: string): Promise<PlanRow | nu
   return (await fetchPlanHeads(hubSlug)).active;
 }
 
-/** A saved plan with its slots and locations. `days` limits the slots read (Ruta del día). */
+/** A saved plan with its slots and locations. `days` limits the slots read. */
 export async function fetchPlan(head: PlanRow, days?: string[]): Promise<ViewPlan> {
   const slots = await all<SlotRow>((a, b) => {
     let q = supabase.from('ic_slots').select('id, week, global_week, day, capacity, extra, notes, ic_roles!inner(role_key)').eq('plan_id', head.id);

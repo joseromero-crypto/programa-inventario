@@ -31,8 +31,16 @@ export async function fetchSortingVersion(hub: string): Promise<string> {
   return (await res.text()).trim();
 }
 
+/** The hub has never uploaded a sorting: an empty state, not a connection error. */
+export class NoSortingError extends Error {
+  constructor() {
+    super('Este hub todavía no tiene sorting.');
+  }
+}
+
 export async function fetchSorting(hub: string): Promise<SortingFile> {
   const res = await fetch(`${base()}/${encodeURIComponent(hub)}/latest.json`, { cache: 'no-cache' });
+  if (res.status === 400 || res.status === 404) throw new NoSortingError(); // Storage answers 400 for a missing file
   if (!res.ok) throw new Error(`latest.json ${res.status}`);
   return (await res.json()) as SortingFile;
 }
