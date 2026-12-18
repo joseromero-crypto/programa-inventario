@@ -14,19 +14,19 @@ export async function fetchPlanHubs(): Promise<HubRef[]> {
   return data as HubRef[];
 }
 
-const options = (hubs: HubRef[], hub: HubRef) => hubs.map((h) => `<option value="${esc(h.hub_slug)}"${h.hub_slug === hub.hub_slug ? ' selected' : ''}>${esc(h.display_name)}</option>`).join('');
+export const hubOptions = (hubs: HubRef[], hub: HubRef) => hubs.map((h) => `<option value="${esc(h.hub_slug)}"${h.hub_slug === hub.hub_slug ? ' selected' : ''}>${esc(h.display_name)}</option>`).join('');
 
 /** isDirty: whether the screen has changes that leaving would lose. */
 export function mountHubSwitch(el: HTMLElement, screen: Screen, hub: HubRef, isDirty: () => boolean): void {
   el.className = 'ic-switch';
   el.innerHTML = `
-    <label class="c-field"><span class="c-label">Hub</span><select class="c-select c-select--sm" data-hub-select>${options([hub], hub)}</select></label>
+    <label class="c-field"><span class="c-label">Hub</span><select class="c-select c-select--sm" data-hub-select>${hubOptions([hub], hub)}</select></label>
     <div class="c-seg ic-seg-full" role="group" aria-label="Pantalla">${SCREENS.map(([name, label]) => `<button data-screen="${name}" class="${name === screen ? 'is-active' : ''}" aria-pressed="${name === screen}">${label}</button>`).join('')}</div>`;
   const select = el.querySelector<HTMLSelectElement>('[data-hub-select]')!;
   let hubs = [hub];
   fetchPlanHubs().then((list) => {
     hubs = list;
-    select.innerHTML = options(list, hub);
+    select.innerHTML = hubOptions(list, hub);
   }).catch(() => { /* the current hub stays; the rest of the screen reports connection errors */ });
 
   const leave = async (name: Screen, to: HubRef) => {

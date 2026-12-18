@@ -11,8 +11,7 @@ export type View =
   /** admin: opened from Administración, with the hub selector on top. */
   | { name: 'prioridades'; hub: HubRef; admin?: boolean }
   | { name: 'configuracion'; hub: HubRef; admin?: boolean }
-  | { name: 'seguimiento'; hub: HubRef }
-  | { name: 'desempeno'; hub: HubRef };
+  | { name: 'seguimiento'; hub: HubRef };
 
 /** A history entry: the view plus its position, so a blocked back/forward can be undone exactly. */
 interface Entry { view: View; i: number }

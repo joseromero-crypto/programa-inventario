@@ -274,3 +274,5 @@ button.ic-unit:hover{background:var(--c-surface-hover);border-color:var(--c-line
 .ic-spark-cap{position:absolute;left:0;right:0;height:2px;background:var(--c-ink);box-shadow:0 0 0 1px var(--c-surface);pointer-events:none}
 .ic-cap-key{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
 .ic-cap-key::before{content:"";width:14px;height:2px;background:var(--c-ink)}
+.ic-des-hub{max-width:320px}
+.ic-seg-fit button{flex:1 0 auto}

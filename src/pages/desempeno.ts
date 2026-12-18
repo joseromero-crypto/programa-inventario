@@ -1,4 +1,4 @@
-// Hub › Desempeño (app spec, section 6, screen 4): what each person confirms per day against their
+// Administración › Desempeño (app spec, section 6, screen 4): what each person confirms per day against their
 // capacity, last 4 weeks, and planned vs confirmed racks of the active plan. Only Retool's data counts.
 // A draft is never used to judge anyone.
 import { fetchRecent, type Recent } from '../lib/desempeno/data';
@@ -9,17 +9,43 @@ import { loadTracking, type Tracking } from '../lib/seguimiento/data';
 import { syncServerNow } from '../lib/sources/clock';
 import { formatDay, formatShortDay, isoWeekday, workdaysBetween } from '../lib/time';
 import type { HubRef } from '../router';
-import { errorBox, esc, fmtInt, fmtPct, header } from '../ui';
+import { errorBox, esc, fmtInt, fmtPct } from '../ui';
+import { fetchPlanHubs, hubOptions } from './hubSwitch';
 
 const STALE_WORKDAYS = 2;
 
-export async function renderDesempeno(root: HTMLElement, hub: HubRef): Promise<void> {
-  root.innerHTML = `
-    <main class="c-page">
-      ${header({ title: 'Desempeño', sub: hub.display_name, back: hub.display_name })}
-      <div class="ic-stack" id="des"><div class="c-skeleton" style="height:150px"></div><div class="c-skeleton" style="height:260px"></div><div class="c-skeleton" style="height:260px"></div></div>
-    </main>`;
-  const box = root.querySelector<HTMLElement>('#des')!;
+/** The tab: a hub selector and that hub's numbers. The chosen hub stays while Administración is open. */
+export async function renderDesempeno(root: HTMLElement): Promise<void> {
+  const panel = root.parentElement!;
+  root.innerHTML = '<div class="c-skeleton" style="height:320px"></div>';
+  try {
+    const hubs = await fetchPlanHubs();
+    if (!root.isConnected) return;
+    const first = hubs.find((h) => h.hub_slug === panel.dataset.hub) ?? hubs[0];
+    if (!first) {
+      root.innerHTML = '<div class="c-empty">No hay hubs activos.</div>';
+      return;
+    }
+    root.className = 'ic-stack';
+    root.innerHTML = `
+      <label class="c-field ic-des-hub"><span class="c-label">Hub</span><select class="c-select c-select--sm">${hubOptions(hubs, first)}</select></label>
+      <div data-body></div>`;
+    const show = (hub: HubRef) => {
+      panel.dataset.hub = hub.hub_slug;
+      const box = document.createElement('div'); // a new box per hub: a slow answer for the previous one is dropped
+      box.className = 'ic-stack';
+      root.querySelector('[data-body]')!.replaceChildren(box);
+      void renderHub(box, hub);
+    };
+    root.querySelector('select')!.addEventListener('change', (e) => show(hubs.find((h) => h.hub_slug === (e.target as HTMLSelectElement).value)!));
+    show(first);
+  } catch (e) {
+    if (root.isConnected) root.innerHTML = errorBox('No se pudo cargar el desempeño', (e as Error).message);
+  }
+}
+
+async function renderHub(box: HTMLElement, hub: HubRef): Promise<void> {
+  box.innerHTML = '<div class="c-skeleton" style="height:150px"></div><div class="c-skeleton" style="height:260px"></div><div class="c-skeleton" style="height:260px"></div>';
   try {
     const [today, { hub: cfg, roles: all }, head] = await Promise.all([syncServerNow(), fetchHubConfig(hub.hub_slug), fetchActivePlanHead(hub.hub_slug)]);
     const roles = all.filter((r) => r.active);
@@ -33,7 +59,7 @@ export async function renderDesempeno(root: HTMLElement, hub: HubRef): Promise<v
     box.innerHTML = `
       ${dataNote(recent, today)}
       ${planCard(hub, tracking, stats?.total ?? null)}
-      ${roles.map((r) => personCard(r, recent, stats ? stats.byRole.get(r.role_key) ?? null : null)).join('') || '<div class="c-empty">Este hub no tiene personas activas.</div>'}
+      <div class="ic-cards">${roles.map((r) => personCard(r, recent, stats ? stats.byRole.get(r.role_key) ?? null : null)).join('') || '<div class="c-empty">Este hub no tiene personas activas.</div>'}</div>
       <p class="c-help">Por día es la mediana: la mitad de los días confirmó más y la mitad menos. Cuenta los productos distintos que cada cuenta confirmó en Retool, también los confirmados en cero. Un día trabajado es un día con al menos una confirmación.</p>`;
   } catch (e) {
     if (box.isConnected) box.innerHTML = errorBox('No se pudo cargar el desempeño', (e as Error).message);

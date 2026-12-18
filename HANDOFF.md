@@ -10,7 +10,8 @@ He will say when the data is correct; drafts are generated then.
 
 ## 2026-12-18 — phase 4 built: Desempeño and recommended capacity
 No migration or deploy: both read `ic_conf_for_plan`. Tests with made-up data in `tests/desempeno.test.ts`.
-- **Desempeño** (`src/pages/desempeno.ts`, `src/lib/desempeno/`), in each hub, no PIN, like Seguimiento. Per person: median of different SKUs
+- **Desempeño** (`src/pages/desempeno.ts`, `src/lib/desempeno/`): a tab in **Administración** with a hub selector, behind the admin PIN (Jose).
+  The PIN hides the screen; the RPC it reads is still open to anon (roles, no e-mails), as Seguimiento needs it. Per person: median of different SKUs
   confirmed per worked day and a bar per day against that weekday's capacity (last 4 weeks, up to yesterday or the last day with data).
   With an active plan, also planned vs confirmed racks and products: a tiempo, tarde, otro rol, faltan. Same matching as Seguimiento.
 - **A draft never judges anyone**: without an active plan only the per-day part shows. Racks no longer in the sorting, the extra block and

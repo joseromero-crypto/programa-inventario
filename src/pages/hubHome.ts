@@ -9,7 +9,6 @@ export function renderHubHome(root: HTMLElement, hub: HubRef): void {
         ${navRow('Mi día', 'data-go="miDia"')}
         ${navRow('Plan', 'data-go="plan"')}
         ${navRow('Seguimiento', 'data-go="seguimiento"')}
-        ${navRow('Desempeño', 'data-go="desempeno"')}
         ${navRow('Guía de estructura', 'data-go="estructura"')}
       </nav>
       <section class="ic-section">
@@ -21,7 +20,7 @@ export function renderHubHome(root: HTMLElement, hub: HubRef): void {
       </section>
     </main>`;
   root.querySelectorAll<HTMLElement>('[data-go]').forEach((b) => b.addEventListener('click', () => {
-    const name = b.dataset.go as 'miDia' | 'estructura' | 'plan' | 'seguimiento' | 'desempeno' | 'prioridades' | 'configuracion';
+    const name = b.dataset.go as 'miDia' | 'estructura' | 'plan' | 'seguimiento' | 'prioridades' | 'configuracion';
     go({ name, hub });
   }));
 }

@@ -1,16 +1,17 @@
-// Administración (app spec, section 6, screen 6): hubs, the day's files and the state of the data, in one
-// screen. Each tab loads the first time it opens; chosen files survive a change of tab. Datos reloads
-// every time, so it shows what was just uploaded. The admin PIN is asked to enter, and uploads use it.
+// Administración (app spec, section 6, screen 6): hubs, the day's files, the state of the data and Desempeño,
+// in one screen. Each tab loads the first time it opens; chosen files survive a change of tab. Datos and
+// Desempeño reload every time, so they show what was just uploaded. The admin PIN is asked to enter, and uploads use it.
 import { adminPin, setAdminPin } from '../lib/adminSession';
 import { checkAdminPin } from '../lib/plan/store';
 import { back } from '../router';
 import { header, pinDialog } from '../ui';
 import { renderArchivos } from './archivos';
 import { renderDatos } from './datos';
+import { renderDesempeno } from './desempeno';
 import { ADMIN_TITLE } from './hubSwitch';
 import { renderHubsConfig } from './hubsConfig';
 
-const TABS = [['hubs', 'Hubs', renderHubsConfig], ['archivos', 'Archivos', renderArchivos], ['datos', 'Datos', renderDatos]] as const;
+const TABS = [['hubs', 'Hubs', renderHubsConfig], ['archivos', 'Archivos', renderArchivos], ['datos', 'Datos', renderDatos], ['desempeno', 'Desempeño', renderDesempeno]] as const;
 
 export async function renderAdmin(root: HTMLElement): Promise<void> {
   if (adminPin() === null) {
@@ -28,7 +29,7 @@ export async function renderAdmin(root: HTMLElement): Promise<void> {
     <main class="c-page c-page--wide">
       ${header({ title: ADMIN_TITLE, back: 'Hubs' })}
       <div class="ic-stack">
-        <div class="c-seg ic-seg-full" role="group" aria-label="Sección">${TABS.map(([id, label]) => `<button data-tab="${id}" aria-pressed="false">${label}</button>`).join('')}</div>
+        <div class="c-seg ic-seg-full ic-seg-fit" role="group" aria-label="Sección">${TABS.map(([id, label]) => `<button data-tab="${id}" aria-pressed="false">${label}</button>`).join('')}</div>
         ${TABS.map(([id]) => `<section data-panel="${id}" hidden></section>`).join('')}
       </div>
     </main>`;
@@ -40,7 +41,7 @@ export async function renderAdmin(root: HTMLElement): Promise<void> {
       b.setAttribute('aria-pressed', String(on));
       const panel = root.querySelector<HTMLElement>(`[data-panel="${tab}"]`)!;
       panel.hidden = !on;
-      if (!on || (panel.firstElementChild && tab !== 'datos')) continue;
+      if (!on || (panel.firstElementChild && tab !== 'datos' && tab !== 'desempeno')) continue;
       const box = document.createElement('div');
       panel.replaceChildren(box);
       void render(box);
