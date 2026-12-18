@@ -23,8 +23,8 @@ the other screens work as before. Order: apply 0012, deploy `ic-daily`, then Jos
 - **Stock everywhere** (Pendientes, Guía, Plan) comes from `ic_sku_stock`, which now returns the file's stock, or the last confirmed
   quantity when that is newer or there is no file. A day with its file loaded counts as covered, even with no confirmations.
 - The file has no "Categoría Final": Contry's shared Calidad login is split with the Masterview's assembly category instead.
-- Format taken from `table-data - 2026-12-16T112619.249.csv` (Downloads): 4,889 rows, 46 columns, as in the spec. Jose was asked to confirm
-  it is the right file. Nobody's data was loaded; tests use made-up rows (`tests/daily.test.ts`).
+- Format taken from `table-data - 2026-12-16T112619.249.csv` (Downloads): 4,889 rows, 46 columns, as in the spec. Jose sent a
+  second example (`… 2026-12-18T115047.126.csv`): same columns, loads fully on PGlite. Nothing was loaded live; tests use made-up rows (`tests/daily.test.ts`).
 - **Next: phase 4**, Desempeño.
 
 ## 2026-12-18 — phase 2 built: Guía de estructura and Mi día
