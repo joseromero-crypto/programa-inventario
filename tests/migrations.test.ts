@@ -9,6 +9,7 @@ const STUBS = `
   create role anon; create role authenticated; create role service_role;
   create table public.mv_products (sku text primary key, name text, barcode text, calii_unit text, main_category text, temp text, raw jsonb);
   create table public.mv_product_city (sku text, city text, barcode text, proveedor text, raw jsonb);
+  create schema storage; create table storage.buckets (id text primary key, name text, public boolean);
   create table public.mv_imports (id serial primary key, uploaded_at timestamptz);
 `;
 
@@ -351,5 +352,64 @@ describe('migration 0011 on PGlite', () => {
     for (const f of ['ic_priorities_save(jsonb, text)', 'ic_priorities_copy(text, text[], text)', 'ic_schedule_save(jsonb, text)', 'ic_location_rules_save(jsonb, text)', 'ic_hub_pin_set(text, text, text, int, text)', 'ic_hub_pin_get(text)', 'ic_hub_pin_attempt(text, boolean)']) {
       expect(await can(`has_function_privilege('anon', 'public.${f}', 'execute')`)).toBe(false);
     }
+  });
+});
+
+// ───────────── 0012: daily files ─────────────
+describe('migration 0012 on PGlite', () => {
+  const HUB = 'mh-zapopan';
+  const ev = (sku: string, day: string, hhmm = '10:00') => {
+    const event_ts = new Date(`${day}T${hhmm}:00-06:00`).toISOString();
+    return { sku, barcode: null, login: 'aux.inventario.zap@x.test', role_key: 'aux_inv', event_ts, qty_manual: 1, qty_auto: 2, qty_app: 2, delta: -1, categoria: null, tiers: '0', kg_pz: 'pz', notas: 'nota', src_key: `${HUB}|${sku}|${event_ts}` };
+  };
+  const load = async (day: string, events: unknown[], stock: unknown[][]) =>
+    (await one<{ r: Record<string, unknown> }>(`select public.ic_daily_load($1::jsonb) r`, [JSON.stringify({ hub_slug: HUB, local_date: day, route: 'upload', rows_in: stock.length, file_path: 'x', events, stock })])).r;
+  const st = (sku: string, qty: number | null) => [sku, qty, '[X-1-1]', 0, null, 1];
+  const stock = async () => (await one<{ r: unknown }>(`select public.ic_sku_stock('${HUB}') r`)).r;
+  const missed = async (day: string) => (await db.query<{ sku: string }>(`select sku from public.ic_stock_missed where hub_slug = '${HUB}' and local_date = $1 order by sku`, [day])).rows.map((r) => r.sku);
+
+  it('stores confirmations once, the stock nobody confirmed, and the current stock', async () => {
+    const d = await plusDays(-2);
+    await db.query(`insert into public.ic_conf_events (hub_slug, sku, login, role_key, local_date, event_ts, qty_app, src_key) values ('${HUB}', 'ZZZ001', 'x', 'aux_inv', $1, $2, 9, $3)`, [d, ev('ZZZ001', d).event_ts, ev('ZZZ001', d).src_key]); // came through the Sheet
+    expect(await load(d, [ev('ZZZ001', d), ev('ZZZ002', d)], [st('ZZZ001', 4), st('ZZZ002', 0), st('ZZZ003', 7), st('ZZZ004', 0), st('ZZZ005', -1), st('ZZZ006', null)]))
+      .toMatchObject({ rows: 6, confirmed: 2, new: 1, with_stock: 2, missed: 1, stock_updated: true });
+    expect(await missed(d)).toEqual(['ZZZ003']);
+    expect(await stock()).toEqual([['ZZZ001', 4], ['ZZZ002', 0], ['ZZZ003', 7], ['ZZZ004', 0], ['ZZZ005', -1]]);
+  });
+  it('replaces the same day, and an older day never replaces newer stock', async () => {
+    const d = await plusDays(-2);
+    const old = await plusDays(-3);
+    expect(await load(d, [ev('ZZZ001', d), ev('ZZZ003', d)], [st('ZZZ001', 5), st('ZZZ003', 6), st('ZZZ007', 1)])).toMatchObject({ new: 1, missed: 1 });
+    expect(await missed(d)).toEqual(['ZZZ007']);
+    expect(await load(old, [], [st('ZZZ008', 3)])).toMatchObject({ stock_updated: false, missed: 1 });
+    expect(await missed(d)).toEqual(['ZZZ007']);
+    expect(await stock()).toEqual([['ZZZ001', 5], ['ZZZ002', 2], ['ZZZ003', 6], ['ZZZ007', 1]]); // ZZZ002 left the file: last confirmed
+    expect((await one<{ n: number }>(`select count(*)::int n from public.ic_daily_files where hub_slug = '${HUB}'`)).n).toBe(2);
+  });
+  it('a confirmation newer than the file wins', async () => {
+    const d = await plusDays(-1);
+    await db.query(`insert into public.ic_conf_events (hub_slug, sku, login, role_key, local_date, event_ts, qty_app, src_key) values ('${HUB}', 'ZZZ001', 'x', 'aux_inv', $1, $2, 11, $3)`, [d, ev('ZZZ001', d).event_ts, ev('ZZZ001', d).src_key]);
+    expect(await stock()).toContainEqual(['ZZZ001', 11]);
+  });
+  it('a day with its file and no confirmations is covered, and old unconfirmed stock is cleaned up', async () => {
+    const t = await today();
+    await db.query(`insert into public.ic_stock_missed values ('${HUB}', $1, 'OLD', 1)`, [await plusDays(-91)]);
+    await load(t, [], [st('ZZZ001', 2)]);
+    expect((await one<{ r: { last_local_date: string } }>(`select public.ic_conf_for_plan('${HUB}', $1, $1) r`, [t])).r.last_local_date).toBe(t);
+    expect((await one<{ n: number }>(`select count(*)::int n from public.ic_stock_missed where sku = 'OLD'`)).n).toBe(0);
+    expect((await one<{ d: string }>(`select public.ic_stock_date('${HUB}')::text d`)).d).toBe(t);
+    await expect(load(await plusDays(1), [], [])).rejects.toThrow('IC_DATE');
+  });
+  it('shows the latest file and the database size', async () => {
+    const { r } = await one<{ r: { db_bytes: number; hubs: { hub_slug: string; file: unknown }[] } }>(`select public.ic_source_freshness() r`);
+    expect(r.db_bytes).toBeGreaterThan(0);
+    expect(r.hubs.find((h) => h.hub_slug === HUB)!.file).toMatchObject({ date: await today(), rows: 1, missed: 1 });
+    expect(r.hubs.find((h) => h.hub_slug === 'mh-cumbres')!.file).toBeNull();
+  });
+  it('keeps the originals private and the new tables away from anon', async () => {
+    expect((await one<{ public: boolean }>(`select public from storage.buckets where id = 'ic-registros'`)).public).toBe(false);
+    for (const t of ['ic_daily_files', 'ic_stock_current', 'ic_stock_missed']) expect((await one<{ ok: boolean }>(`select has_table_privilege('anon', 'public.${t}', 'select, insert, update, delete') ok`)).ok).toBe(false);
+    expect((await one<{ ok: boolean }>(`select has_function_privilege('anon', 'public.ic_daily_load(jsonb)', 'execute') ok`)).ok).toBe(false);
+    for (const f of ['ic_stock_date(text)', 'ic_sku_stock(text)', 'ic_source_freshness()', 'ic_conf_for_plan(text, date, date)']) expect((await one<{ ok: boolean }>(`select has_function_privilege('anon', 'public.${f}', 'execute') ok`)).ok).toBe(true);
   });
 });

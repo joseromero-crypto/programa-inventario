@@ -5,6 +5,7 @@ export type View =
   | { name: 'picker' }
   | { name: 'hub'; hub: HubRef }
   | { name: 'fuentes'; hub?: HubRef }
+  | { name: 'archivos'; hub?: HubRef }
   | { name: 'plan'; hub: HubRef }
   | { name: 'miDia'; hub: HubRef }
   | { name: 'estructura'; hub: HubRef }

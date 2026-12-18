@@ -4,6 +4,7 @@ import { back, startRouter, type View } from './router';
 import { renderHubPicker } from './pages/hubPicker';
 import { renderHubHome } from './pages/hubHome';
 import { renderFuentes } from './pages/fuentes';
+import { renderArchivos } from './pages/archivos';
 import { renderPlan } from './pages/plan';
 import { renderMiDia } from './pages/miDia';
 import { renderEstructura } from './pages/estructura';
@@ -24,6 +25,7 @@ startRouter((view: View) => {
     case 'picker': return void renderHubPicker(root);
     case 'hub': return renderHubHome(root, view.hub);
     case 'fuentes': return void renderFuentes(root, view.hub);
+    case 'archivos': return void renderArchivos(root, view.hub);
     case 'plan': return void renderPlan(root, view.hub);
     case 'hubsConfig': return void renderHubsConfig(root);
     case 'prioridades': return void renderPrioridades(root, view.hub, view.admin);

@@ -12,12 +12,12 @@ import { fetchActivePlanHead, fetchPlan } from '../lib/plan/store';
 import { currentUnits, fetchConf, type ConfData } from '../lib/seguimiento/data';
 import { syncServerNow } from '../lib/sources/clock';
 import { NoSortingError } from '../lib/sources/sorting';
-import { addDays, isoWeekday } from '../lib/time';
+import { addDays, formatShortDay, isoWeekday } from '../lib/time';
 import type { HubRef } from '../router';
 import { errorBox, esc, fmtInt, header, toast } from '../ui';
 import { qtyText } from './estructura';
 
-interface Sources { units: Unit[]; stock: Record<string, number>; conf: ConfData }
+interface Sources { units: Unit[]; stock: Record<string, number>; stockDate: string | null; conf: ConfData }
 
 interface State {
   hub: HubRef;
@@ -84,7 +84,7 @@ async function loadSources(st: State): Promise<Sources> {
   const to = st.today < from ? from : st.today > limit ? limit : st.today;
   const [loaded, conf] = await Promise.all([loadGeneratorInput(st.hub.hub_slug), fetchConf(st.hub.hub_slug, from, to)]);
   if (loaded.counts.sorting === 0) throw new NoSortingError();
-  return { units: currentUnits(loaded), stock: loaded.input.stock, conf };
+  return { units: currentUnits(loaded), stock: loaded.input.stock, stockDate: loaded.stockDate, conf };
 }
 
 const label = (st: State) => st.roles.find((r) => r.role_key === st.role)?.label ?? st.role ?? '';
@@ -182,7 +182,7 @@ function pendingBody(st: State, role: RoleKey): string {
             <summary><span class="ic-nowrap">${esc(r.key)}</span><span class="c-tag c-num">${fmtInt(r.items.length)} ${r.items.length === 1 ? 'producto' : 'productos'}</span></summary>
             <ul class="ic-prods">${r.items.map((i) => `<li><span class="ic-pick-name">${esc(i.name)}<span class="ic-when">${esc([i.where || 'sin nivel', i.sku].join(' · '))}</span></span><b class="c-num ic-nowrap">${esc(qtyText(i.qty, i.unit))}</b></li>`).join('')}</ul>
           </details>`).join('')}</div>
-        <p class="c-help">La cantidad es la última confirmada. Los productos sin una cantidad conocida no aparecen.</p>`;
+        <p class="c-help">${src.stockDate ? `La cantidad es el stock del ${esc(formatShortDay(src.stockDate))}.` : 'La cantidad es la última confirmada.'} Los productos sin una cantidad conocida no aparecen.</p>`;
     }
   }
 }

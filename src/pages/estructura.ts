@@ -4,7 +4,7 @@ import { evaluate, priorityBase } from '../lib/priority/view';
 import { buildStructure, type AisleNode, type ProductRow, type RackNode, type Structure, type Totals } from '../lib/estructura/tree';
 import { loadGeneratorInput } from '../lib/plan/inputs';
 import { NoSortingError } from '../lib/sources/sorting';
-import { formatDateTime } from '../lib/time';
+import { formatDateTime, formatShortDay } from '../lib/time';
 import type { HubRef } from '../router';
 import { errorBox, esc, fmtInt, header } from '../ui';
 
@@ -23,7 +23,7 @@ export async function renderEstructura(root: HTMLElement, hub: HubRef): Promise<
     const base = priorityBase(loaded.input);
     const { rules, picks } = loaded.input.priority!;
     const s = buildStructure(base.norm, evaluate(base, rules, picks), loaded.input.stock);
-    box.innerHTML = `${summary(s, loaded.sortingVersion)}<div class="ic-tree">${s.aisles.map((a, i) => row('aisle', `${i}`, a.title, a.totals, s)).join('')}</div>`;
+    box.innerHTML = `${summary(s, loaded.sortingVersion, loaded.stockDate)}<div class="ic-tree">${s.aisles.map((a, i) => row('aisle', `${i}`, a.title, a.totals, s)).join('')}</div>`;
     box.addEventListener('click', (e) => {
       const b = (e.target as Element).closest<HTMLButtonElement>('[data-node]');
       if (b) toggle(b, s);
@@ -35,7 +35,7 @@ export async function renderEstructura(root: HTMLElement, hub: HubRef): Promise<
   }
 }
 
-function summary(s: Structure, version: string | null): string {
+function summary(s: Structure, version: string | null, stockDate: string | null): string {
   const t = s.totals;
   const cell = (label: string, n: number | null) => `<div class="c-cell"><span>${label}</span><b class="c-num">${n === null ? '—' : fmtInt(n)}</b></div>`;
   const at = version ? new Date(version) : null;
@@ -47,7 +47,7 @@ function summary(s: Structure, version: string | null): string {
       </div>
     </section>
     <div>
-      <p class="c-help">${s.stockKnown ? 'Con stock es una estimación con la última cantidad confirmada.' : 'Todavía no hay confirmaciones en este hub, así que no se sabe qué tiene stock.'} FyV no aparece: lo confirma Calidad.</p>
+      <p class="c-help">${stockDate ? `El stock es el del ${esc(formatShortDay(stockDate))}.` : s.stockKnown ? 'Con stock es una estimación con la última cantidad confirmada.' : 'Todavía no hay confirmaciones en este hub, así que no se sabe qué tiene stock.'} FyV no aparece: lo confirma Calidad.</p>
       <p class="c-help">Prioridad 1 y 2 son los niveles de la lista de prioridad, sin contar productos en cero. En estantes: ${fmtInt(s.onRacks.level1)} y ${fmtInt(s.onRacks.level2)}, los mismos de Plan; los demás se confirman con frescos, congeladores o su pasillo.</p>
       ${at && !Number.isNaN(at.getTime()) ? `<p class="c-help">Sorting actualizado: ${esc(formatDateTime(at))}.</p>` : ''}
     </div>`;

@@ -4,13 +4,14 @@ import { compileRules, unmatchedCodes, type LocationRule } from '../lib/location
 import { fetchFreshness, type Freshness, type HubFreshness } from '../lib/sources/freshness';
 import { fetchSorting, fetchSortingVersion, summarizeSorting } from '../lib/sources/sorting';
 import { ageInDays, formatDateTime, formatDay, formatShortDay, localDate, now, relativeDays, workdaysBetween } from '../lib/time';
-import type { HubRef } from '../router';
+import { go, type HubRef } from '../router';
 import { errorBox, esc, fmtInt, fmtPct, header } from '../ui';
 
 const SORTING_STALE_DAYS = 21;
 const CONF_STALE_WORKDAYS = 2; // Mon–Fri only
 const SHEET_COLUMNS = 55;
 const SHEET_CELL_LIMIT = 10_000_000;
+const DB_INCLUDED_GB = 8; // Supabase Pro
 const CODES_VISIBLE = 12;
 
 type HubRule = LocationRule & { hub_slug: string };
@@ -56,7 +57,8 @@ export async function renderFuentes(root: HTMLElement, hub?: HubRef): Promise<vo
   if (!box.isConnected) return; // user navigated away
 
   const hubs = fresh.hubs.filter((h) => h.in_plan && (!hub || h.hub_slug === hub.hub_slug));
-  box.innerHTML = sharedCard(fresh) + hubs.map((h) => hubCard(h)).join('');
+  box.innerHTML = `<button class="c-btn c-btn--teal c-btn--block" data-upload>Subir archivos del día</button>${sharedCard(fresh)}${hubs.map((h) => hubCard(h)).join('')}`;
+  box.querySelector('[data-upload]')!.addEventListener('click', () => go({ name: 'archivos', hub }));
 
   // Sorting files load per hub and fill in as they arrive.
   await Promise.all(hubs.map(async (h) => {
@@ -109,6 +111,9 @@ function sharedCard(f: Freshness): string {
           <div class="ic-meter-track"><span style="width:${Math.min(100, ratio * 100).toFixed(1)}%"></span></div>
           <span class="ic-muted c-num">${fmtInt(cells)} de ${fmtInt(SHEET_CELL_LIMIT)} · solo esta pestaña</span>
         </div>`}
+      ${f.db_bytes === undefined ? '' : `
+        <h3 class="ic-subhead">Base de datos</h3>
+        ${kv([['Tamaño', `<span class="c-num">${fmtInt(Math.round(f.db_bytes / 1024 ** 2))} MB</span><span class="ic-when">de ${DB_INCLUDED_GB} GB incluidos, con las demás apps</span>`]])}`}
     </article>`;
 }
 
@@ -127,10 +132,24 @@ function hubCard(h: HubFreshness): string {
       </div>
       <h3 class="ic-subhead">Sorting</h3>
       <div data-sorting="${esc(h.hub_slug)}"><div class="c-skeleton" style="height:120px"></div></div>
+      <h3 class="ic-subhead">Archivo diario</h3>
+      ${fileSection(h)}
       <h3 class="ic-subhead">Confirmaciones</h3>
       ${kv([['Última', `${last.text}${confStale ? ` ${staleTag(`Más de ${CONF_STALE_WORKDAYS} días hábiles`)}` : ''}`]])}
       ${dailyChart(h.daily)}
     </article>`;
+}
+
+function fileSection(h: HubFreshness): string {
+  const f = h.file;
+  if (!f) return '<p class="ic-muted">Todavía no se sube ninguno.</p>';
+  const stale = workdaysBetween(f.date, localDate(now())) > CONF_STALE_WORKDAYS;
+  return kv([
+    ['Datos del', `${esc(formatDay(f.date))}${stale ? ` ${staleTag(`Más de ${CONF_STALE_WORKDAYS} días hábiles`)}` : ''}`],
+    ['Subido', age(f.loaded_at).text],
+    ['Productos', `<span class="c-num">${fmtInt(f.rows)}</span>`],
+    ['Con stock sin confirmar', `<span class="c-num">${fmtInt(f.missed)}</span> <span class="ic-muted c-num">de ${fmtInt(f.with_stock)}</span>`],
+  ]);
 }
 
 function setStatus(box: HTMLElement, h: HubFreshness, sortingStale: boolean): void {

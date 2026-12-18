@@ -10,8 +10,8 @@ Spec: `docs/inventarioConf-app-spec.md` (wins over `docs/inventarioConf-v1-plan.
 - Shared project: other apps' tables (`mv_*`, `picks`, `rec_*`, …) live there too. Never alter non-`ic_` objects.
 - Access: anon may SELECT config/plan/freshness `ic_` tables only. `ic_conf_events` and `ic_logins`
   hold e-mails and are service-role only; the app reads them through security-definer RPCs
-  (`ic_source_freshness`, `ic_mv_products`). `ic_hub_pins` (hashes) and `ic_config_log` are service-role only too. All writes go through Edge Functions (`sheet-ingest`
-  with `x-ingest-secret`, `ic-admin` with `x-admin-pin`: the admin PIN, or a hub's own PIN for its capacities, days and plan moves).
+  (`ic_source_freshness`, `ic_mv_products`). `ic_hub_pins` (hashes), `ic_config_log`, `ic_daily_files`, `ic_stock_*` and the bucket `ic-registros` are service-role only too. All writes go through Edge Functions (`sheet-ingest`
+  with `x-ingest-secret`, `ic-daily` with the admin PIN or `x-ingest-secret`, `ic-admin` with `x-admin-pin`: the admin PIN, or a hub's own PIN for its capacities, days and plan moves).
 - Edge Function logic lives in `supabase/functions/_shared/*.ts` (pure, Vitest-tested); `index.ts` files
   are thin Deno wrappers.
 - Netlify: build `npm run build`, publish `dist`.

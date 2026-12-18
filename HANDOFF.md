@@ -8,6 +8,23 @@ The sorting isn't final. Build the skeleton: the app must work from whatever dat
 coverage table and suggested move in these notes and in the spec is provisional: don't design for it, report it or ask Jose to act on it.
 He will say when the data is correct; drafts are generated then.
 
+## 2026-12-18 — phase 3 built: daily files. NOT live yet
+**Migration 0012 is not applied and `ic-daily` is not deployed: both wait for Jose's yes.** Until then the upload screen can't load anything;
+the other screens work as before. Order: apply 0012, deploy `ic-daily`, then Jose pushes. No other function changed.
+- **Archivos del día** (`src/pages/archivos.ts`, from Fuentes de datos): one CSV per hub, the proposed day, admin PIN once for all of them.
+- **`ic-daily`** (`_shared/daily_file.ts`, `daily_handler.ts`): `POST ?hub=…&date=…`, the CSV as the body, `x-admin-pin` or `x-ingest-secret` (the
+  automatic task, still on hold). Rejects missing columns, a cut file, another hub's logins, another day's confirmations. Answers 409 with
+  `confirm` codes when the file can't prove its hub, its day, or has under half the products the hub had; resend with `&confirm=…`.
+- **0012:** `ic_daily_files`, `ic_stock_current`, `ic_stock_missed` (90 days), `ic_conf_events.notas`, private bucket `ic-registros`
+  (`<hub>/<date>.csv.gz`). One transaction per file. An older day never replaces newer stock. The Sheet bridge keeps running; the same row
+  by both routes is stored once.
+- **Stock everywhere** (Pendientes, Guía, Plan) comes from `ic_sku_stock`, which now returns the file's stock, or the last confirmed
+  quantity when that is newer or there is no file. A day with its file loaded counts as covered, even with no confirmations.
+- The file has no "Categoría Final": Contry's shared Calidad login is split with the Masterview's assembly category instead.
+- Format taken from `table-data - 2026-12-16T112619.249.csv` (Downloads): 4,889 rows, 46 columns, as in the spec. Jose was asked to confirm
+  it is the right file. Nobody's data was loaded; tests use made-up rows (`tests/daily.test.ts`).
+- **Next: phase 4**, Desempeño.
+
 ## 2026-12-18 — phase 2 built: Guía de estructura and Mi día
 No migration or deploy: both screens only read. Checked in the browser at phone and desktop size, empty states included; Mi día with a
 made-up plan kept in the browser (nothing was saved on the live database). Tests use made-up fixtures (`tests/midia.test.ts`).
@@ -20,7 +37,6 @@ made-up plan kept in the browser (nothing was saved on the live database). Tests
   the hub's last workday (Friday's data is enough on Monday). The cold room is judged after its second half. Quantity = last confirmed, so
   products with no known quantity aren't listed until phase 3 brings daily stock; neither are products without estante.
 - `Sku.pos` is new in the generator types: where the sorting puts the product, for screens only.
-- **Next: phase 3**, daily files. Pendientes should then use the day's stock instead of the last confirmed quantity.
 
 ## 2026-12-18 — completing the catalogue is the rule; capacity is a guide (Jose)
 - Every rack already got a day regardless of capacity; what changed is the report and the words. Plan now opens with **"Catálogo: X de Y

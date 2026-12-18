@@ -4,7 +4,7 @@ import type { GeneratorInput, HubConfig, PriorityInput, PriorityPick, PriorityRu
 import type { LocationRule } from '../locationRules';
 import { fetchMasterview, fetchSupply, fetchTiers, type MvProduct } from '../sources/masterview';
 import { fetchSorting, type SortingFile, type SortingItem } from '../sources/sorting';
-import { fetchStock } from '../sources/stock';
+import { fetchStock, fetchStockDate } from '../sources/stock';
 import { supabase } from '../supabase';
 import { syncServerNow } from '../sources/clock';
 import { localDate, mondayOf, now } from '../time';
@@ -66,6 +66,8 @@ export interface LoadedInput {
   roles: RoleRow[];
   rules: LocationRule[];
   sortingVersion: string | null;
+  /** Day of the daily file the stock comes from; null = last confirmed quantity. */
+  stockDate: string | null;
   counts: { sorting: number; products: number; tiers: number; stock: number };
 }
 
@@ -145,13 +147,14 @@ export async function fetchHubConfig(hubSlug: string): Promise<{ hub: HubConfigR
 }
 
 export async function loadGeneratorInput(hubSlug: string): Promise<LoadedInput> {
-  const [{ hub, roles }, rulesRes, sorting, products, stock, priority] = await Promise.all([
+  const [{ hub, roles }, rulesRes, sorting, products, stock, priority, stockDate] = await Promise.all([
     fetchHubConfig(hubSlug),
     supabase.from('ic_location_rules').select('priority, match_regex, normalize_to, kind, group_label, note, active, category').eq('hub_slug', hubSlug).order('priority'),
     fetchSorting(hubSlug),
     fetchMasterview(),
     fetchStock(hubSlug),
     fetchPriority(hubSlug),
+    fetchStockDate(hubSlug),
     syncServerNow(),
   ]);
   if (rulesRes.error) throw new Error(rulesRes.error.message);
@@ -163,6 +166,7 @@ export async function loadGeneratorInput(hubSlug: string): Promise<LoadedInput> 
     roles,
     rules: rulesRes.data as LocationRule[],
     sortingVersion: sorting.updatedAt ?? null,
+    stockDate,
     counts: { sorting: sorting.items.length, products: products.length, tiers: tiers.length, stock: Object.keys(input.stock).length },
   };
 }

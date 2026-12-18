@@ -259,3 +259,8 @@ button.ic-unit:hover{background:var(--c-surface-hover);border-color:var(--c-line
   .ic-hubs-go{width:100%;padding-top:6px}
   .ic-hubs-go .c-btn{flex:1}
 }
+
+/* Archivos del día: the native file input stays focusable behind its label */
+.ic-file{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.ic-file:focus-visible+.c-btn{outline:2px solid var(--c-teal-dark);outline-offset:2px}
+.ic-file-name{overflow-wrap:anywhere}
