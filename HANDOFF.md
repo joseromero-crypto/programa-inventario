@@ -3,6 +3,17 @@
 Newest first. Spec: `docs/inventarioConf-app-spec.md` (wins). Before it: `docs/inventarioConf-v1-plan.md` (hub-rules `docs/inventarioConf-hub-rules.md` wins where they differ).
 Generator details: `src/generator/README.md`.
 
+## 2026-12-18 — completing the catalogue is the rule; capacity is a guide (Jose)
+- Every rack already got a day regardless of capacity; what changed is the report and the words. Plan now opens with **"Catálogo: X de Y
+  productos tienen día"** and the reasons for the rest (`src/generator/catalogue.ts`), instead of "Sobrecarga". Capacity reads "guía".
+- The weekly priority still stops at the guide: racks past it show "una vez por ciclo". **Open for Jose:** should level 1 always be weekly,
+  even past the guide? It matters in Contry (G-10, C-1, O-3: Tuesday 182 → about 400) and Zapopan (J-1, H-4: about 150 more over two days).
+- Products without a day (of the sorting, FyV excluded), real data: Contry 169, Cumbres 54, Guadalupe 93, San Nicolás 285, Avícola 92,
+  Condesa 115, Zapopan 109. All are "sin posición", frozen without a freezer, or ignored codes: fixed in the sorting or Configuración.
+- What is missed in the cycle's last week isn't rescheduled (no weeks left); the next cycle covers it. Unchanged.
+- No migration or deploy needed. The weekly close still says "por encima de su capacidad" (Edge Function text; change it on the next deploy).
+- **Next: phase 2**, Guía de estructura and Mi día.
+
 ## 2026-12-16 — phase 1 of the full app built (`docs/inventarioConf-app-spec.md`)
 **Migration 0011 is applied and `ic-admin` is deployed on `armado-ch` (2026-12-16, with Jose's yes).** Checked live: rules and days
 seeded, weekly capacities unchanged, anon can't read PINs or write, a wrong PIN gets 401, and the new screens load the live data.

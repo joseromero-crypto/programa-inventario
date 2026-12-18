@@ -29,7 +29,8 @@ tagged by layer, notes), exceptions, and the load report (with Spanish messages 
 | `layers/freezers.ts` | Layer 2: two halves balanced on kg and pz SKUs; A on odd global weeks |
 | `layers/rotation.ts` | Layer 3: `physical` sections per role, or `tier_order` weeks |
 | `layers/highRotation.ts` | Layer 4: tier 1, 2, … 5.1, 5.2 … shelves with spare capacity only |
-| `report.ts` | Load report, leftover message, overload + smallest fix, shorter-cycle hint |
+| `report.ts` | Load report, leftover message, load vs the capacity guide, shorter-cycle hint |
+| `catalogue.ts` | Products with a day in the cycle, and why the others have none |
 
 ## Decisions taken while building
 

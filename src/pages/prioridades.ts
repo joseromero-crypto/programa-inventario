@@ -185,7 +185,7 @@ function paintResult(box: HTMLElement, st: State): void {
         <div class="ic-role"><div class="c-between"><b>${esc(weekdayOf(d.dow))}</b><span class="c-num ic-nowrap">${fmtInt(Math.round(d.used))} / ${fmtInt(d.capacity)} lugares</span></div>${loadBar(d.used, d.capacity * 1.05)}</div>`).join('')
         || '<p class="c-help">El auxiliar de inventarios no tiene capacidad en los días de prioridad. Cámbialo en Configuración.</p>'}</div>
       <div class="ic-prio-levels c-num">${list.levels.map((l) => `<span><b>${fmtInt(l.covered)} de ${fmtInt(l.total)}</b> SKUs de nivel ${l.level}</span>`).join('')}<span><b>${fmtInt(racksIn.length)}</b> estantes completos</span></div>
-      <p class="c-help">Cuentan los SKUs con stock en estantes a temperatura ambiente.</p>
+      <p class="c-help">Cuentan los SKUs con stock en estantes a temperatura ambiente. Lo que no entra cada semana se confirma una vez por ciclo.</p>
     </div>
     ${priorityAlert(list.alert)}
     <div class="c-seg ic-seg-full" role="tablist">
@@ -228,7 +228,7 @@ function racksTable(st: State): string {
       <thead><tr><th>Estante</th><th>Día</th><th class="c-num">Con prioridad</th><th class="c-num">Con stock</th><th class="c-num">Peso</th><th></th></tr></thead>
       <tbody>${rows.slice(0, st.shown).map((r) => `
         <tr><td class="ic-nowrap"><b>${esc(r.key)}</b>${r.byHand ? ' <span class="c-tag c-tag--on-white">a mano</span>' : ''}</td>
-          <td class="ic-nowrap">${r.status === 'in' ? esc(daysText(r.days.map((d) => d.dow))) : `<span class="ic-muted">${r.status === 'excluded' ? 'excluido' : 'no cabe'}</span>`}</td>
+          <td class="ic-nowrap">${r.status === 'in' ? esc(daysText(r.days.map((d) => d.dow))) : `<span class="ic-muted">${r.status === 'excluded' ? 'excluido' : 'una vez por ciclo'}</span>`}</td>
           <td class="c-num ic-nowrap">${fmtInt(r.level1 + r.level2)}<span class="ic-when">${r.level1} de nivel 1</span></td><td class="c-num">${fmtInt(Math.round(r.load))}</td><td class="c-num">${r.weight.toFixed(1)}</td>
           <td><button class="c-btn c-btn--ghost c-btn--sm" data-act="${r.status === 'excluded' ? 'unpick' : 'pick'}" data-kind="rack" data-key="${esc(r.key)}" data-mode="exclude" aria-label="${esc(`${r.status === 'excluded' ? 'Volver a incluir' : 'Excluir'} el estante ${r.key}`)}">${r.status === 'excluded' ? 'Incluir' : 'Excluir'}</button></td></tr>`).join('')}</tbody>
     </table></div>${more(st, rows.length)}`;

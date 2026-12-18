@@ -165,7 +165,13 @@ describe('overload', () => {
     expect(over).toBeGreaterThan(0);
     const need = Math.ceil(over / 4);
     expect(fix).toMatch(new RegExp(`subir la capacidad de .+ a \\d+ SKUs por semana`));
-    expect(fix).toContain(`faltan ${over.toLocaleString('en-US')} SKUs`);
+    expect(fix).toContain(`pide ${over.toLocaleString('en-US')} SKUs más que la guía`);
+    // Capacity is a guide: the same products are covered as with plenty of room.
+    const c = plan.report.catalogue!;
+    const roomy = generate(contryInput({ roles: tight.roles.map((r) => ({ ...r, weeklyCapacity: r.weeklyCapacity * 50 })) })).report.catalogue!;
+    expect(c).toEqual(roomy);
+    expect(c.scheduled + c.missing.reduce((t, m) => t + m.skus, 0)).toBe(c.total);
+    expect(c.missing.every((m) => ['NO_POSITION', 'FROZEN_NO_FREEZER', 'IGNORED_CODE'].includes(m.code))).toBe(true);
     expect(fix).toMatch(/agregar lunes/i); // Contry works Tue–Fri
     const m = /de (\d+) a (\d+) SKUs por semana/.exec(fix!)!;
     expect(Number(m[2]) - Number(m[1])).toBe(need);

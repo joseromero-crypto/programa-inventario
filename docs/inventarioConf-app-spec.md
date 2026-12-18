@@ -34,7 +34,7 @@ The check mark never changes coverage, performance or the plan.
 - **Selectors:** tiers, customer min shelf life (≤ N days), suppliers, racks, individual SKUs (search by name or SKU).
 - **The list forms live** as they select, in two tabs, always with totals:
   - **SKUs:** product, supplier, tier, min days, rack, stock, and which selection brought it in.
-  - **Estantes:** rack, priority products / products with stock, weight, and the day it lands on (lunes, martes or "no cabe").
+  - **Estantes:** rack, priority products / products with stock, weight, and the day it lands on (lunes, martes or "una vez por ciclo").
 - A bar shows slots used against aux_inv's capacity on the hub's priority days.
 - **How selections combine (default):** a *rule* is a set of filters that must all match (supplier Bimbo **and** ≤ 7 days). A product enters
   if any rule matches. SKUs and racks picked by hand always enter. Any SKU or rack can be excluded by hand.
@@ -105,6 +105,9 @@ The test still ranked tier 0 and ≤ 5 days ahead of the rest of the bread. With
 - Contry: G-10 (123 products) holds 8 level 1 products. Zapopan: 2 tortillas on H-4 (109).
 
 ## 4. Capacity
+- **Completing the catalogue is the rule; capacity is a guide** (Jose, 2026-12-18). Every rack gets a day in the cycle even when a person's
+  day goes over. Capacity only shares the work out and decides how many racks repeat **every week** as priority. Plan shows how
+  many products have a day, and why any don't, instead of an overload warning. 0 on a day still means the person doesn't confirm that day.
 - Typed in the app: person × weekday × SKUs, per hub. No fixed numbers. Counts products **with stock**, not the whole catalogue **(default)**.
 - Next to it, a recommendation from real performance: the median of confirmed SKUs per worked day, last 4 weeks **(default)**.
 - The seed is out of date: see HANDOFF 2026-12-11 (leads, aux_inv 920–1,110 a week, morning lead without Monday).

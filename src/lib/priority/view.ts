@@ -86,7 +86,7 @@ export function whenText(b: PriorityBase, list: PriorityList): (s: PriorityList[
     const r = racks.get(s.unitKey ?? '');
     if (r?.status === 'in') return daysText(r.days.map((d) => d.dow));
     if (r?.status === 'excluded') return 'estante excluido';
-    return s.positive > 0 ? 'no cabe' : 'sin stock';
+    return s.positive > 0 ? 'una vez por ciclo' : 'sin stock';
   };
 }
 

@@ -78,7 +78,7 @@ export async function renderConfiguracion(root: HTMLElement, hub: HubRef, admin 
 function paintSchedule(box: HTMLElement, st: State): void {
   box.querySelector<HTMLElement>('#cfg-schedule')!.innerHTML = `
     <h2 class="c-h2">Capacidad y días</h2>
-    <p class="c-help">SKUs con stock que confirma cada persona por día. Vacío o 0 = ese día no confirma.</p>
+    <p class="c-help">Es una guía para repartir el trabajo: el plan siempre incluye todo el catálogo, aunque se pase. Son SKUs con stock por persona y día. Vacío o 0 = ese día no confirma.</p>
     <div class="c-table-wrap"><table class="c-table ic-caps">
       <thead><tr><th>Rol</th>${WEEK.map((d) => `<th class="c-num">${esc(cap1(weekdayOf(d).slice(0, 3)))}</th>`).join('')}<th class="c-num">Semana</th></tr></thead>
       <tbody>${st.roles.map((r) => `

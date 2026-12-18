@@ -4,7 +4,7 @@ import { aisleJumps } from './order';
 import type { FreezerSplit } from './layers/freezers';
 import { coveragePhrase, type HighRotation } from './layers/highRotation';
 import type { Section } from './layers/rotation';
-import type { ExceptionCode, HubConfig, Layer, LayerSummary, LoadReport, PlanException, PriorityReport, Role, RoleLoad, Slot, TierCoverage, Unit } from './types';
+import type { CatalogueReport, ExceptionCode, HubConfig, Layer, LayerSummary, LoadReport, PlanException, PriorityReport, Role, RoleLoad, Slot, TierCoverage, Unit } from './types';
 
 const LAYERS: Layer[] = ['priority', 'cold_room', 'freezer', 'rotation', 'tier_weekly'];
 const CODES: ExceptionCode[] = ['NO_POSITION', 'AISLE_ONLY', 'UNKNOWN_CODE', 'FROZEN_NO_FREEZER', 'NOT_IN_MV', 'DUP_POSITION', 'IGNORED_CODE'];
@@ -19,6 +19,7 @@ export interface ReportInput {
   specialCodes: { codes: string[]; skus: number };
   weekly: Unit[]; // priority racks and the cold room halves, visited every week
   priority: PriorityReport;
+  catalogue: CatalogueReport;
   freezers: FreezerSplit;
   high: HighRotation;
   spare: number; // cycle capacity left after layers 1–3 (negative = overload)
@@ -73,7 +74,7 @@ export function buildReport(x: ReportInput): LoadReport {
   const [l1, l2] = [1, 2].map((n) => x.priority.levels.find((l) => l.level === n)!) as [PriorityReport['levels'][number], PriorityReport['levels'][number]];
   if (l1.total + l2.total + x.priority.racks.length === 0) messages.push('Prioridad semanal: la lista del hub está vacía. Todo se confirma una vez por ciclo.');
   else messages.push(`Prioridad semanal: ${x.priority.racks.length} estantes cubren ${l1.covered} de ${l1.total} SKUs de nivel 1` + (l2.total ? ` y ${l2.covered} de ${l2.total} de nivel 2` : '') + ' cada semana.');
-  if (!x.hub.weeklyTiers) messages.push('Tiers semanales: apagado (opción por hub). Toda la capacidad va a la rotación mensual en orden físico.');
+  if (!x.hub.weeklyTiers) messages.push('Tiers semanales: apagado (opción por hub). Todo lo demás va a la rotación mensual en orden físico.');
   else messages.push(`Capacidad sobrante para tiers semanales: ${fmt(leftoverWeekly)} SKUs por semana → ${coveragePhrase(x.high.coverage)}.`);
   if (x.high.units.length) messages.push(`Estantes de tiers semanales: ${fmt(x.high.usefulSkus)} SKUs útiles de ${fmt(x.high.totalSkus)} SKUs totales.`);
   if (x.hub.weeklyTiers && !x.high.coverage.some((c: TierCoverage) => c.total > 0 && c.coveredWeekly >= c.total) && over === 0)
@@ -84,7 +85,7 @@ export function buildReport(x: ReportInput): LoadReport {
   if (x.matching.none > 0) messages.push(`${fmt(x.matching.none)} productos del sorting no están en Masterview (ni por nombre ni por código de barras).`);
   if (fix) messages.push(fix);
   for (const r of roles) {
-    if (r.over > 0.05 * r.cycleCapacity) messages.push(`${r.label} queda ${fmt(r.over)} SKUs arriba de su capacidad del ciclo (${fmt(r.assigned)} de ${fmt(r.cycleCapacity)}).`);
+    if (r.over > 0.05 * r.cycleCapacity) messages.push(`${r.label}: ${fmt(r.assigned)} SKUs en el ciclo; su guía es ${fmt(r.cycleCapacity)}.`);
   }
   if (shorterCycle !== null) messages.push(`Con la capacidad actual, el ciclo completo cabe en ${shorterCycle} semanas.`);
 
@@ -95,6 +96,7 @@ export function buildReport(x: ReportInput): LoadReport {
     layers,
     roles,
     priority: x.priority,
+    catalogue: x.catalogue,
     freezers: { a: x.freezers.a.map((u) => u.key), b: x.freezers.b.map((u) => u.key), kg: x.freezers.kg, pz: x.freezers.pz },
     weekly: { leftoverBeforeTiers: leftoverWeekly, tierCoverage: x.high.coverage, usefulSkus: x.high.usefulSkus, totalSkus: x.high.totalSkus },
     specialCodes: x.specialCodes,
@@ -116,7 +118,7 @@ function smallestFix(over: number, x: ReportInput, roles: RoleLoad[]): string {
   const worst = [...roles].sort((a, b) => b.over - a.over)[0]!;
   const role = x.roles.find((r) => r.key === worst.role)!;
   const need = Math.ceil(over / W);
-  let msg = `Sobrecarga: faltan ${fmt(over)} SKUs en el ciclo (todo sigue asignado; el ciclo no se alarga). Arreglo más chico: subir la capacidad de ${role.label} de ${role.weeklyCapacity} a ${role.weeklyCapacity + need} SKUs por semana.`;
+  let msg = `Completar el catálogo pide ${fmt(over)} SKUs más que la guía de capacidad. Todo queda asignado. Para acercarlos: subir la capacidad de ${role.label} de ${role.weeklyCapacity} a ${role.weeklyCapacity + need} SKUs por semana.`;
   if (!x.hub.workdays.includes(1)) {
     const monday = sum(x.roles.map((r) => r.weeklyCapacity / Math.max(1, r.days.filter((d) => x.hub.workdays.includes(d)).length))) * W;
     msg += monday >= over ? ` Otra opción: agregar lunes (+${fmt(monday)} SKUs por ciclo).` : ` Agregar lunes ayuda pero no alcanza (+${fmt(monday)} SKUs por ciclo).`;

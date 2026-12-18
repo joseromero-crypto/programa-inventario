@@ -147,17 +147,12 @@ function planBody(p: ViewPlan, st: State): string {
   const load = normal.reduce((t, s) => t + slotTotals(s.units).load, 0);
   const locations = new Set(p.slots.flatMap((s) => s.units.map((u) => u.unitKey))).size;
   const excTotal = report.exceptionList?.length ?? Object.values(report.exceptions ?? {}).reduce((a, b) => a + b, 0);
-  const over = Math.max(0, load - capacity);
-
-  const banner = over > 0.5 || (report.overload?.over ?? 0) > 0.5
-    ? `<div class="c-highlight c-highlight--ink ic-banner"><b>Sobrecarga: el ciclo lleva ${r0(Math.max(over, report.overload?.over ?? 0))} SKUs más de lo que cabe.</b>${report.overload?.fix ? `<span>${esc(report.overload.fix)}</span>` : ''}<span>Todo queda asignado; el ciclo no se alarga.</span></div>`
-    : '';
 
   return `
-    ${banner}
+    ${catalogueCard(report.catalogue)}
     <div class="c-grid ic-stats">
-      ${stat('Capacidad del ciclo', r0(capacity))}
       ${stat(`Carga (${basisLabel})`, r0(load))}
+      ${stat('Guía de capacidad', r0(capacity))}
       ${stat('Ubicaciones', fmtInt(locations))}
       ${stat('Excepciones', fmtInt(excTotal))}
     </div>
@@ -167,6 +162,24 @@ function planBody(p: ViewPlan, st: State): string {
     ${weekGrid(p, st)}
     ${p.id !== null ? '<div id="plan-close"></div>' : ''}
     ${exceptionsPanel(report.exceptionList ?? [])}`;
+}
+
+const MISSING: Record<string, string> = {
+  NO_POSITION: 'sin posición en el sorting',
+  FROZEN_NO_FREEZER: 'congelados sin congelador',
+  IGNORED_CODE: 'en códigos marcados como «no se confirma»',
+  AISLE_ONLY: 'solo con pasillo',
+  NO_VISIT: 'en ubicaciones sin día',
+};
+
+/** The rule of the plan: every product has a day. Plans saved before 2026-12-18 don't have the count. */
+function catalogueCard(c: StoredReport['catalogue']): string {
+  if (!c) return '';
+  const left = c.total - c.scheduled;
+  if (left === 0) return `<section class="c-card ic-card"><b>Catálogo completo: los ${fmtInt(c.total)} productos tienen día en el ciclo.</b></section>`;
+  return `<div class="c-highlight c-highlight--ink ic-banner"><b>Catálogo: ${fmtInt(c.scheduled)} de ${fmtInt(c.total)} productos tienen día. ${left === 1 ? 'Falta 1' : `Faltan ${fmtInt(left)}`}.</b>
+    <span>${c.missing.map((m) => `${fmtInt(m.skus)} ${esc(MISSING[m.code] ?? m.code)}`).join(' · ')}.</span>
+    <span>${fmtInt(c.missingWithStock)} pueden tener stock. Se arreglan en el sorting o en los códigos especiales de Configuración; la lista está en Excepciones.</span></div>`;
 }
 
 /** The weekly priority racks of the plan and the alert. Plans saved before the list existed have none. */
@@ -199,10 +212,9 @@ function rolesCard(p: ViewPlan, st: State): string {
     const slots = p.slots.filter((s) => s.role === k && !s.extra);
     const cap = slots.reduce((t, s) => t + s.capacity, 0);
     const load = slots.reduce((t, s) => t + slotTotals(s.units).load, 0);
-    const over = load - cap;
     return `
       <div class="ic-role">
-        <div class="c-between"><b>${esc(roleLabel(st, k))}</b><span class="c-num ic-nowrap">${r0(load)} / ${r0(cap)}${over > 0.5 ? ` <span class="c-tag c-tag--ink">+${r0(over)}</span>` : ''}</span></div>
+        <div class="c-between"><b>${esc(roleLabel(st, k))}</b><span class="c-num ic-nowrap">${r0(load)} <span class="ic-muted">· guía ${r0(cap)}</span></span></div>
         ${loadBar(load, cap)}
         ${sections.get(k) ? `<span class="ic-muted ic-small">Sección ${esc(sections.get(k))}</span>` : ''}
       </div>`;
@@ -262,7 +274,7 @@ function cell(s: ViewSlot, movable: boolean): string {
     <div class="ic-cell">
       <div class="ic-cell-nums"><b class="c-num">${fmtInt(t.skus)} SKUs</b><span class="c-num">${fmtInt(t.positive)} con stock</span></div>
       ${s.extra ? '' : loadBar(t.load, s.capacity)}
-      ${s.extra ? '' : `<span class="ic-muted ic-small c-num ic-nowrap">carga ${r0(t.load)} / cap. ${r0(s.capacity)}</span>`}
+      ${s.extra ? '' : `<span class="ic-muted ic-small c-num ic-nowrap">carga ${r0(t.load)} · guía ${r0(s.capacity)}</span>`}
       ${groups || '<span class="ic-muted ic-small">Sin ubicaciones</span>'}
       ${s.notes.map((n) => `<span class="ic-note">${esc(n)}</span>`).join('')}
     </div>`;

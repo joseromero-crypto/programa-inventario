@@ -12,9 +12,10 @@ import { unitComparator } from './order';
 import { buildReport } from './report';
 import { tierSource } from './tiers';
 import { isoWeekday } from '../lib/time';
+import { catalogueReport } from './catalogue';
 import type { GeneratorInput, HubConfig, Plan, PriorityInput, Role, RoleKey, Slot, Unit } from './types';
 
-export const GENERATOR_VERSION = 'v2.0.0';
+export const GENERATOR_VERSION = 'v2.1.0';
 
 /** The role that does the weekly work: aux_inv, or the hub's first role when it has none. */
 function weeklyOwner(roles: Role[]): Role | null {
@@ -118,7 +119,7 @@ export function generate(input: GeneratorInput): Plan {
   if (hub.rotationMode === 'tier_order') rotateTierOrder(seq, planSlots, roleKeys, W, cmp);
   else sections = rotatePhysical(seq, planSlots, roleKeys, cmp);
 
-  const report = buildReport({ hub, roles, slots, units, exceptions: norm.exceptions, matching: norm.matching, specialCodes: norm.specialCodes, weekly: [...route, ...cold], priority: priorityReport(priority), freezers, high, spare, candidates, sections });
+  const report = buildReport({ hub, roles, slots, units, exceptions: norm.exceptions, matching: norm.matching, specialCodes: norm.specialCodes, weekly: [...route, ...cold], priority: priorityReport(priority), catalogue: catalogueReport(norm, slots), freezers, high, spare, candidates, sections });
 
   return {
     generatorVersion: GENERATOR_VERSION,

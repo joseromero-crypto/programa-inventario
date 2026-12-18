@@ -240,9 +240,25 @@ export interface LoadReport {
   /** Sorting rows matched to Masterview by SKU, by name, only by barcode, or not at all (FyV excluded). */
   matching: { sku: number; name: number; barcode: number; none: number };
   aisleJumps: { role: RoleKey; day: string; jumps: number }[];
+  /** The rule of the plan: every product gets a day. Absent in plans saved before 2026-12-18. */
+  catalogue?: CatalogueReport;
+  /** Load above the capacities. Information only: they are a guide and never leave a rack out. */
   overload: { over: number; fix: string | null };
   shorterCycle: number | null; // weeks the whole cycle would fit in, when less than cycleWeeks
   messages: string[]; // Spanish, for the UI
+}
+
+/** NO_VISIT: its location has no day because nobody works. */
+export type MissingCode = ExceptionCode | 'NO_VISIT';
+
+/** Distinct products of the sorting (FyV excluded) and whether the cycle visits them. */
+export interface CatalogueReport {
+  total: number;
+  scheduled: number;
+  /** Not on any visit: the sorting has no usable place for them. Fixed in the sorting or Configuración. */
+  missing: { code: MissingCode; skus: number }[];
+  /** How many of the missing ones aren't known to be out of stock. */
+  missingWithStock: number;
 }
 
 export interface PriorityMove {
