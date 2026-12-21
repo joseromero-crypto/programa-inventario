@@ -1,5 +1,5 @@
-// Administración › Marcados: products someone didn't find on their rack ("No está ahí" in Mi día), per hub.
-// Either the inventory or the sorting is wrong. One leaves when it's marked as solved here, or by itself
+// Administración › Productos a revisar: products someone didn't find on their rack ("No está ahí" in Mi día), per hub.
+// Either Retool's inventory or the sorting is wrong. One leaves when it's marked as solved here, or by itself
 // when Retool shows the product confirmed after it was flagged.
 import { adminPin } from '../lib/adminSession';
 import { fetchFlags, type Flag } from '../lib/flags';
@@ -10,7 +10,7 @@ import { errorBox, esc, fmtInt, toast } from '../ui';
 
 interface Role { hub_slug: string; role_key: string; label: string }
 
-export async function renderMarcados(box: HTMLElement): Promise<void> {
+export async function renderRevisar(box: HTMLElement): Promise<void> {
   box.className = 'ic-stack';
   box.innerHTML = '<div class="c-skeleton" style="height:220px"></div>';
   let flags: Flag[];
@@ -27,7 +27,7 @@ export async function renderMarcados(box: HTMLElement): Promise<void> {
     names = new Map((h.data as { hub_slug: string; display_name: string }[]).map((x) => [x.hub_slug, x.display_name]));
     roles = r.data as Role[];
   } catch (e) {
-    if (box.isConnected) box.innerHTML = errorBox('No se pudieron cargar los marcados', (e as Error).message);
+    if (box.isConnected) box.innerHTML = errorBox('No se pudieron cargar los productos a revisar', (e as Error).message);
     return;
   }
   const label = (f: Flag) => roles.find((r) => r.hub_slug === f.hub_slug && r.role_key === f.role)?.label ?? f.role;
@@ -46,8 +46,8 @@ export async function renderMarcados(box: HTMLElement): Promise<void> {
         </section>`;
     }).join('');
     box.innerHTML = `
-      <p class="c-help">Productos que alguien buscó en su estante y no encontró. O está mal el inventario, o está mal su posición en el sorting. Salen al tocar «Resuelto», o solos cuando Retool los muestre confirmados.</p>
-      ${cards || '<div class="c-empty">Nadie ha marcado productos.</div>'}`;
+      <p class="c-help">Productos que alguien buscó en su estante y no encontró. Puede estar mal el inventario de Retool o su posición en el sorting. Salen al tocar «Resuelto», o solos cuando Retool los muestre confirmados.</p>
+      ${cards || '<div class="c-empty">No hay productos a revisar.</div>'}`;
   };
   if (!box.isConnected) return;
   paint();

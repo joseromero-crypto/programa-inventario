@@ -8,8 +8,22 @@ The sorting isn't final. Build the skeleton: the app must work from whatever dat
 coverage table and suggested move in these notes and in the spec is provisional: don't design for it, report it or ask Jose to act on it.
 He will say when the data is correct; drafts are generated then.
 
+## 2026-12-21 — daily files automated, "¿Nada que hacer?", Productos a revisar
+**Live state:** migration 0014 is applied. **Still pending: migration 0015, `ic-admin`, `ic-flag`** (Jose said yes on 2026-12-21; the deploy command was
+blocked by the session's permission check). Order: 0015 → `ic-admin` → `ic-flag` (`--yes` needed) → check "No está ahí" live → Jose pushes.
+- **The daily file loads without the upload screen:** `scripts/registros.mjs` (`pendientes`, `subir <hub> <day>`) and the task prompt in
+  `docs/registro-diario-tarea.md`: Claude in Chrome sets Retool's filters and downloads; the script picks the file, sends it to `ic-daily` with the ingest secret
+  and keeps it in `~/Downloads/registros-inventario/<day>/`. It never confirms a doubt (409): that goes to Archivos.
+- **Retool's "Registro de inventario" takes past dates**, with the same stock and confirmations as a file downloaded that week (compared with Cumbres Dec 17,
+  4,920 products). So missing days are recovered: the task goes back to Dec 7, newest first, 21 files a run.
+- **Loaded live:** Dec 18 for the 7 hubs. All their confirmations were already there from the Sheet (0 new), so both routes agree. The Sheet stays as the backup.
+- **"¿Nada que hacer?"** in Mi día (Jose): products with no stock the day their rack was due that have stock now. Optional, never counted as pending.
+- Administración › Marcados is now **Productos a revisar** (`src/pages/revisar.ts`): a flag can be a wrong position or false inventory in Retool.
+- `docs/prompt-sorting-hub.md`: the prompt for the sorting app, to discuss with Jose there first.
+- **Waiting on Jose:** what time the boss's automatic upload to the Sheet runs. The bridge can then run right after it instead of at 23:00.
+
 ## 2026-12-21 — drafts behind a PIN, draft preview, editing the active plan (built, not live)
-**Not applied yet: migration 0015 and the `ic-admin` deploy** (ask Jose). Order: 0014 (flags, below) → 0015 → `ic-admin` and `ic-flag` → Jose pushes.
+**Not applied yet: migration 0015 and the `ic-admin` deploy** (Jose said yes). Order: 0014 (flags, below) → 0015 → `ic-admin` and `ic-flag` → Jose pushes.
 - **Drafts need a PIN** (Jose): Plan shows only the active plan; "Ver borrador guardado" takes the admin's or the hub's PIN (`unlock`) and stays open in that
   tab until going back to the hubs or reloading (`src/lib/draftSession.ts`). It hides the screen; the tables are still readable by anon, as before.
 - **"Ver borrador en pantallas":** Mi día and Seguimiento show the draft in that tab only, with a bar over every screen (`src/pages/draftBar.ts`). Marks
@@ -21,14 +35,14 @@ He will say when the data is correct; drafts are generated then.
 - Checked in the browser with the real plans and the writes faked in the tab; the SQL runs on PGlite (`tests/migrations.test.ts`, `tests/planEdit.test.ts`).
 
 ## 2026-12-21 — "No está ahí", pendientes by that day's stock, half-loaded days
-**Not live yet:** migration `0014_ic_flags.sql`, the new function `ic-flag` and `ic-admin` have to be applied/deployed BEFORE Jose pushes: without them Mi día's
+**0014 is live; not yet the functions.** The new function `ic-flag` and `ic-admin` have to be deployed BEFORE Jose pushes: without them Mi día's
 Pendientes shows an error. `npx supabase db push --remote --include-all`, then `npx supabase functions deploy ic-flag` and `… ic-admin`
 (`--project-ref uuqqtksxlgkztenojufm --use-api`). Checked in the browser with the new server calls simulated in the tab, and on PGlite; not live.
 - **Pendientes lists only what had stock the day the rack was due** (Jose), from that day's Registro file (`ic_stock_on`, `ic_stock_missed`), and still has stock.
   Racks whose day has no file go to "Días sin archivo de inventario" and mark nothing. Only Cumbres Dec 17 is loaded, so today almost everything is there:
   each hub's file has to be uploaded every day in Administración › Archivos.
 - **"No está ahí"** on each pending product (`src/lib/flags.ts`, `ic_flags`): no PIN, can be undone, takes it off the list until the rack's next visit.
-  **Administración › Marcados** lists them per hub with "Resuelto" (admin PIN). A later confirmation in Retool closes one by itself.
+  **Administración › Productos a revisar** lists them per hub with "Resuelto" (admin PIN). A later confirmation in Retool closes one by itself.
 - **Half days:** the Sheet copy runs at 23:52 and sometimes brings half of that same day (8 times since Nov 10). `ic_conf_for_plan` now counts a day as
   covered only when something was imported after it ended, or its file is loaded. It avoids false "No hecho" (and false "Faltan" in Desempeño).
 - **Timing, known:** a day reaches the app through the Sheet at 23:52 of the NEXT day. So Tuesday to Friday Mi día says "Faltan los datos de ayer" and

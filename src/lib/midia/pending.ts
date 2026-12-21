@@ -7,6 +7,7 @@
 //   * the list needs data up to the hub's last workday ("yesterday"; on Monday, Friday). Without it
 //     nothing is marked as missing;
 //   * a rack or the cold room confirmed over several days of a week is only judged after the last one;
+//   * what had no stock that day and has it now is `arrived` ("¿Nada que hacer?"): optional, apart from the pending;
 //   * products without estante aren't listed: nobody's rack holds them.
 import { COLD_HALVES, COLD_ROOM, type Sku, type Unit } from '../../generator';
 import type { ViewPlan } from '../plan/model';
@@ -21,6 +22,9 @@ export interface PendingItem {
   qty: number;
   unit: 'kg' | 'pz' | null;
 }
+
+/** A rack's products that had none on its day and have stock now. Extra work, never owed. */
+export interface ArrivedRack { key: string; day: string; items: PendingItem[] }
 
 export interface PendingRack {
   key: string;
@@ -41,7 +45,7 @@ export type Pending =
   | { state: 'no_data' } // the hub has no confirmations
   | { state: 'stale'; through: string; expected: string }
   /** noFile: racks with something unconfirmed whose day has no file. */
-  | { state: 'ok'; total: number; racks: PendingRack[]; noFile: { day: string; racks: string[] }[] };
+  | { state: 'ok'; total: number; racks: PendingRack[]; arrived: ArrivedRack[]; noFile: { day: string; racks: string[] }[] };
 
 /** The hub's last workday before today: the day the latest data has to reach. */
 export function lastWorkday(today: string, workdays: number[]): string {
@@ -99,7 +103,9 @@ export function pendingFor(a: {
   const files = new Set(a.then?.days);
   const had = new Set(a.then?.had.map(([day, sku]) => `${day}|${sku}`));
   const flagged = (rack: string, day: string, sku: string) => a.flags?.some((f) => f.sku === sku && f.rack === rack && (f.open || f.due_day >= day)) ?? false;
+  const arrived: ArrivedRack[] = [];
   const listed = new Set<string>();
+  const extra = new Set<string>();
   const done = new Set<string>();
   for (const u of a.units) {
     const base = baseKey(u.key);
@@ -109,6 +115,7 @@ export function pendingFor(a: {
     done.add(base); // both cold room halves list the same products
     const inside = u.kind === 'cold_room' || u.kind === 'freezer';
     const where = (k: Sku) => (inside ? innerPosition(k, u.kind === 'cold_room') : k.pos?.nivel ? `nivel ${k.pos.nivel}` : '');
+    const late: PendingItem[] = [];
     const items = u.skus.flatMap((k): PendingItem[] => {
       const qty = k.sku === null ? undefined : a.stock[k.sku];
       if (k.sku === null || qty === undefined || qty <= 0 || listed.has(k.sku) || (confirmed.get(k.sku) ?? '') >= from || flagged(base, visit.day, k.sku)) return [];
@@ -121,15 +128,23 @@ export function pendingFor(a: {
         if (!list.includes(base)) list.push(base);
         return [];
       }
-      if (!had.has(`${visit.day}|${k.sku}`)) return [];
+      const item = { sku: k.sku, name: k.name, where: where(k), qty, unit: k.unit };
+      if (!had.has(`${visit.day}|${k.sku}`)) {
+        if (!extra.has(k.sku)) late.push(item);
+        extra.add(k.sku);
+        return [];
+      }
       listed.add(k.sku);
-      return [{ sku: k.sku, name: k.name, where: where(k), qty, unit: k.unit }];
+      return [item];
     });
-    items.sort((x, y) => x.where.localeCompare(y.where, 'es', { numeric: true }) || x.name.localeCompare(y.name, 'es'));
+    for (const l of [items, late]) l.sort((x, y) => x.where.localeCompare(y.where, 'es', { numeric: true }) || x.name.localeCompare(y.name, 'es'));
+    if (late.length) arrived.push({ key: base, day: visit.day, items: late });
     if (items.length === 0) continue;
     const all = new Set(u.skus.flatMap((k) => (k.sku === null ? [] : [k.sku])));
     racks.push({ key: base, day: visit.day, products: all.size, confirmed: [...all].filter((s) => (confirmed.get(s) ?? '') >= from).length, items });
   }
   if (pairs.length) return { state: 'ask', pairs };
-  return { state: 'ok', total: listed.size, racks, noFile: [...noFile].sort(([x], [y]) => (x < y ? -1 : 1)).map(([day, r]) => ({ day, racks: r })) };
+  // On two racks: pending on one of them wins.
+  const optional = arrived.map((r) => ({ ...r, items: r.items.filter((i) => !listed.has(i.sku)) })).filter((r) => r.items.length);
+  return { state: 'ok', total: listed.size, racks, arrived: optional, noFile: [...noFile].sort(([x], [y]) => (x < y ? -1 : 1)).map(([day, r]) => ({ day, racks: r })) };
 }

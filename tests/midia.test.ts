@@ -112,8 +112,10 @@ describe('Pendientes', () => {
     expect(ask({ slots: monday, today, then: null })).toEqual({ state: 'ask', pairs: ['AAA001', 'AAA004', 'AAA005', 'AAA001'].map((s) => ['2030-01-07', s]) });
     const arrivedLater = ask({ slots: monday, today, then: { days: ['2030-01-07'], had: [['2030-01-07', 'AAA005'], ['2030-01-08', 'AAA001']] } });
     expect(skus(arrivedLater)).toEqual([['XX-2', ['AAA005']]]);
-    expect(arrivedLater).toMatchObject({ total: 1, noFile: [] });
-    expect(ask({ slots: monday, today, then: { days: [], had: [] } })).toEqual({ state: 'ok', total: 0, racks: [], noFile: [{ day: '2030-01-07', racks: ['XX-1', 'XX-2'] }] });
+    expect(arrivedLater).toMatchObject({ total: 1, noFile: [], arrived: [{ key: 'XX-1', day: '2030-01-07', items: [{ sku: 'AAA001' }] }, { key: 'XX-2', items: [{ sku: 'AAA004' }] }] });
+    // Confirmed since: nothing to do there either.
+    expect(ask({ slots: monday, today, then: { days: ['2030-01-07'], had: [] }, rows: [['AAA001', '2030-01-07'], ['AAA004', '2030-01-07']] })).toMatchObject({ total: 0, arrived: [{ key: 'XX-2', items: [{ sku: 'AAA005' }] }] });
+    expect(ask({ slots: monday, today, then: { days: [], had: [] } })).toEqual({ state: 'ok', total: 0, racks: [], arrived: [], noFile: [{ day: '2030-01-07', racks: ['XX-1', 'XX-2'] }] });
   });
   it('a flagged product leaves that rack, and is asked for again on the next visit once solved', () => {
     const flag = (open: boolean) => [{ sku: 'AAA005', rack: 'XX-2', due_day: '2030-01-07', open }];

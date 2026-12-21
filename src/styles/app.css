@@ -304,3 +304,6 @@ button.ic-unit:hover{background:var(--c-surface-hover);border-color:var(--c-line
 .ic-nofile>div{display:grid;grid-template-columns:96px minmax(0,1fr);gap:var(--s-3);padding:8px 0;border-top:1px solid var(--c-line)}
 .ic-nofile dt{color:var(--c-muted);font-weight:600;white-space:nowrap}
 .ic-nofile dd{font-weight:700}
+
+/* Administración's six tabs don't fit in one line on a phone */
+@media (max-width:640px){.ic-seg-wrap{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border-radius:var(--r-lg,20px)}.ic-seg-wrap>button{white-space:normal;line-height:1.2}}

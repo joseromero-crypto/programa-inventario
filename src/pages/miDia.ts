@@ -169,7 +169,7 @@ function paintPending(box: HTMLElement, st: State): void {
   if (!el || !st.role) return;
   const role = st.role;
   const p = pendingOf(st, role);
-  el.innerHTML = `<h2 class="c-h2">Pendientes</h2>${pendingBody(st, p)}${flaggedCard(st, role)}`;
+  el.innerHTML = `<h2 class="c-h2">Pendientes</h2>${pendingBody(st, p)}${flaggedCard(st, role)}${arrivedCard(st, p)}`;
   el.querySelectorAll<HTMLDetailsElement>('[data-rack]').forEach((d) => d.addEventListener('toggle', () => {
     if (d.open) st.openRacks.add(d.dataset.rack!);
     else st.openRacks.delete(d.dataset.rack!);
@@ -205,6 +205,20 @@ function flaggedCard(st: State, role: RoleKey): string {
       <li><span class="ic-pick-name">${esc(f.name)}<span class="ic-when">${esc([f.rack, f.place, f.sku].filter(Boolean).join(' · '))}</span></span>
         <button class="c-btn c-btn--ghost c-btn--sm" data-undo="${f.id}">Deshacer</button></li>`).join('')}</ul></div>
     <p class="c-help">Ya no están en tus pendientes. Administración revisa si está mal el inventario o la posición.</p>`;
+}
+
+/** Optional work: products that had none when their rack was due and have stock now. */
+function arrivedCard(st: State, p: Pending | null): string {
+  if (p?.state !== 'ok' || !p.arrived.length) return '';
+  const n = p.arrived.reduce((t, r) => t + r.items.length, 0);
+  return `
+    <h2 class="c-h2">¿Nada que hacer?</h2>
+    <p class="c-help"><b class="c-num">${fmtInt(n)}</b> ${n === 1 ? 'producto no tenía stock el día que tocaba y ahora sí tiene' : 'productos no tenían stock el día que tocaban y ahora sí tienen'}. No ${n === 1 ? 'cuenta' : 'cuentan'} como ${n === 1 ? 'pendiente' : 'pendientes'}: ${n === 1 ? 'confírmalo' : 'confírmalos'} si te sobra tiempo.</p>
+    <div class="c-card ic-card">${p.arrived.map((r) => `
+      <details class="ic-exc" data-rack="extra ${esc(r.key)}"${st.openRacks.has(`extra ${r.key}`) ? ' open' : ''}>
+        <summary><span class="ic-pend-rack"><span class="ic-nowrap">${esc(r.key)}</span><span class="ic-when">Tocaba: ${esc(dayShort(r.day, st.plan))}</span></span><span class="c-tag c-num">${fmtInt(r.items.length)} ${r.items.length === 1 ? 'producto' : 'productos'}</span></summary>
+        <ul class="ic-prods">${r.items.map((i) => `<li><span class="ic-pick-name">${esc(i.name)}<span class="ic-when">${esc([i.where || 'sin nivel', i.sku].join(' · '))}</span></span><b class="c-num ic-nowrap">${esc(qtyText(i.qty, i.unit))}</b></li>`).join('')}</ul>
+      </details>`).join('')}</div>`;
 }
 
 function pendingBody(st: State, p: Pending | null): string {
