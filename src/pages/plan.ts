@@ -1,14 +1,19 @@
 // Hub › Plan (spec 7.2, 5.1): generate a draft, review it week × role × day, move locations, activate.
-// Every write asks for the admin PIN once (ic-admin); the PIN is never kept.
+// Every write asks for the admin PIN once (ic-admin); the PIN is never kept. Without a PIN only the active
+// plan shows; the admin's or the hub's PIN opens its draft until leaving the hub. A draft can be seen in Mi día
+// and Seguimiento (draftSession), and the active plan is edited through a copy (edit.ts).
 import { generate } from '../generator';
 import type { ExceptionCode, Layer, RoleKey } from '../generator/types';
 import { syncServerNow } from '../lib/sources/clock';
 import { fetchHubConfig, loadGeneratorInput, type HubConfigRow, type RoleRow } from '../lib/plan/inputs';
 import { isSheetPlan, slotTotals, toDraftPayload, viewFromPayload, type ExceptionRow, type StoredReport, type ViewPlan, type ViewSlot, type ViewUnit } from '../lib/plan/model';
-import { activatePlan, fetchPlan, fetchPlanHeads, moveUnit, saveDraft } from '../lib/plan/store';
+import { editOf, planChanges, type PlanChange } from '../lib/plan/edit';
+import { activatePlan, checkHubPin, discardEdit, fetchPlan, fetchPlanHeads, moveUnit, publishEdit, saveDraft, startEdit } from '../lib/plan/store';
+import { draftShown, draftsOpen, hideDraft, openDrafts, showDraft } from '../lib/draftSession';
 import { cycleName, dayInWeek, dayName, momentName, weekdayOf } from '../lib/dayLabel';
 import type { DraftPayload } from '../../supabase/functions/_shared/plan_admin';
 import type { HubRef } from '../router';
+import { paintDraftBar } from './draftBar';
 import { mountClose } from './planClose';
 import { priorityAlert } from './priorityParts';
 import { errorBox, esc, fmtInt, header, loadBar, pinDialog, toast } from '../ui';
@@ -42,11 +47,16 @@ interface State {
   cfg: HubConfigRow;
   roles: RoleRow[];
   today: string;
+  /** The hub has a saved draft, open here or not. */
+  hasDraft: boolean;
+  /** null also while no PIN has opened it. */
   draft: ViewPlan | null;
   active: ViewPlan | null;
   preview: { view: ViewPlan; payload: DraftPayload } | null;
   tab: Tab | null;
   week: number;
+  /** What the last action left to say. */
+  notice: string;
 }
 
 const r0 = (n: number) => fmtInt(Math.round(n));
@@ -60,9 +70,9 @@ export async function renderPlan(root: HTMLElement, hub: HubRef): Promise<void> 
   const box = root.querySelector<HTMLElement>('#plan')!;
   try {
     const [today, { hub: cfg, roles }, heads] = await Promise.all([syncServerNow(), fetchHubConfig(hub.hub_slug), fetchPlanHeads(hub.hub_slug)]);
-    const [draft, active] = await Promise.all([heads.draft ? fetchPlan(heads.draft) : null, heads.active ? fetchPlan(heads.active) : null]);
+    const [draft, active] = await Promise.all([heads.draft && draftsOpen(hub.hub_slug) ? fetchPlan(heads.draft) : null, heads.active ? fetchPlan(heads.active) : null]);
     if (!box.isConnected) return;
-    const st: State = { hub, cfg, roles, today, draft, active, preview: null, tab: draft ? 'draft' : active ? 'active' : null, week: 1 };
+    const st: State = { hub, cfg, roles, today, hasDraft: heads.draft !== null, draft, active, preview: null, tab: draft ? 'draft' : active ? 'active' : null, week: 1, notice: '' };
     st.week = currentWeek(shown(st), today);
     paint(box, st);
   } catch (e) {
@@ -85,7 +95,10 @@ function currentWeek(p: ViewPlan | null, today: string): number {
 
 async function reload(box: HTMLElement, st: State, tab: Tab): Promise<void> {
   const heads = await fetchPlanHeads(st.hub.hub_slug);
-  [st.draft, st.active] = await Promise.all([heads.draft ? fetchPlan(heads.draft) : null, heads.active ? fetchPlan(heads.active) : null]);
+  st.hasDraft = heads.draft !== null;
+  if (!heads.draft && draftShown()) hideDraft();
+  paintDraftBar();
+  [st.draft, st.active] = await Promise.all([heads.draft && draftsOpen(st.hub.hub_slug) ? fetchPlan(heads.draft) : null, heads.active ? fetchPlan(heads.active) : null]);
   st.tab = tab === 'draft' && !st.draft ? (st.active ? 'active' : null) : tab;
   if (box.isConnected) paint(box, st);
 }
@@ -96,6 +109,8 @@ function paint(box: HTMLElement, st: State): void {
   const p = shown(st);
   box.innerHTML = `
     ${tabsAndActions(st)}
+    ${st.notice ? `<div class="c-highlight c-highlight--ink" role="status"><span>${esc(st.notice)}</span></div>` : ''}
+    ${p && p === st.draft && editOf(p) !== null ? changesCard(st) : ''}
     ${p ? planBody(p, st) : emptyState(st)}`;
   wire(box, st);
   const closeEl = box.querySelector<HTMLElement>('#plan-close');
@@ -109,20 +124,25 @@ function emptyState(st: State): string {
 function tabsAndActions(st: State): string {
   const tabs: [Tab, string][] = [];
   if (st.preview) tabs.push(['preview', 'Borrador sin guardar']);
-  if (st.draft) tabs.push(['draft', 'Borrador guardado']);
+  const editing = editOf(st.draft) !== null;
+  if (st.draft) tabs.push(['draft', editing ? 'Cambios al plan' : 'Borrador guardado']);
   if (st.active) tabs.push(['active', 'Plan activo']);
   const p = shown(st);
   // One loud teal element per view: the next step for what's on screen.
-  const primary = st.tab === 'preview' ? 'save' : st.tab === 'draft' ? 'activate' : 'generate';
+  const primary = st.tab === 'preview' ? 'save' : st.tab === 'draft' ? (editing ? 'publish' : 'activate') : 'generate';
+  const onDraft = st.tab === 'draft';
   const btn = (action: string, label: string) => `<button class="c-btn ${primary === action ? 'c-btn--teal' : 'c-btn--outline'}" data-action="${action}">${esc(label)}</button>`;
   return `
     <section class="ic-plan-top">
       <div class="c-between">
         ${tabs.length > 1 ? `<div class="c-seg" role="tablist">${tabs.map(([t, l]) => `<button role="tab" data-tab="${t}" class="${st.tab === t ? 'is-active' : ''}">${esc(l)}</button>`).join('')}</div>` : `<span class="c-label">${tabs[0] ? esc(tabs[0][1]) : ''}</span>`}
         <div class="c-row ic-actions">
-          ${btn('generate', 'Generar borrador')}
+          ${st.hasDraft && !st.draft ? btn('unlock', 'Ver borrador guardado') : ''}
+          ${onDraft && draftShown() === null ? btn('show', 'Ver borrador en pantallas') : ''}
+          ${st.tab === 'active' && !editing ? btn('edit', 'Editar plan activo') : ''}
+          ${onDraft && editing ? btn('discard', 'Descartar') + btn('publish', 'Publicar cambios') : btn('generate', 'Generar borrador')}
           ${st.tab === 'preview' ? btn('save', 'Guardar borrador') : ''}
-          ${st.tab === 'draft' ? btn('activate', 'Activar') : ''}
+          ${onDraft && !editing ? btn('activate', 'Activar') : ''}
         </div>
       </div>
       ${p ? `<p class="c-sub">${esc(planLine(p, st))}</p>` : ''}
@@ -135,9 +155,20 @@ function planLine(p: ViewPlan, st: State): string {
   const gw = p.slots[0]?.globalWeek;
   const global = gw ? `, semana global ${gw}` : '';
   if (p.status === 'preview') return `Ciclo de ${weeks}${global}. Todavía no está guardado: revisa y guarda el borrador para poder mover ubicaciones.`;
+  if (p.status === 'draft' && editOf(p) !== null) return `Copia del plan activo: ${weeks}${global}. Mueve ubicaciones de hoy en adelante; Mi día sigue igual hasta que publiques.`;
   if (p.status === 'draft') return `Borrador del ciclo ${p.cycleNo}: ${weeks}${global}. Guardado ${p.createdAt ? momentName(new Date(p.createdAt), p) : ''}. Mueve ubicaciones si hace falta y luego actívalo.${st.active ? ' Al activarlo, el plan activo actual se cierra sin cambios.' : ''}`;
-  if (isSheetPlan(p)) return `Programa de la hoja: ${weeks}${global}. Importado ${p.activatedAt ? momentName(new Date(p.activatedAt), p) : ''}. Se corrige en la hoja y se vuelve a importar en Administración.`;
+  if (isSheetPlan(p)) return `Programa de la hoja: ${weeks}${global}. Importado ${p.activatedAt ? momentName(new Date(p.activatedAt), p) : ''}. Se cambia aquí con “Editar plan activo”, o en la hoja y se vuelve a importar en Administración.`;
   return `Ciclo ${p.cycleNo}: ${weeks}${global}. Activo desde ${p.activatedAt ? momentName(new Date(p.activatedAt), p) : ''}.`;
+}
+
+const changesOf = (st: State): PlanChange[] => (st.active && st.draft ? planChanges(st.active, st.draft, st.today) : []);
+
+function changesCard(st: State): string {
+  if (!st.active || st.active.id !== editOf(st.draft)) return errorBox('El plan activo cambió', 'Estos cambios ya no se pueden publicar. Descártalos y vuelve a empezar.');
+  const list = changesOf(st);
+  const place = (x: PlanChange['from']) => `${dayName(x.day, st.active!)}, ${roleLabel(st, x.role as RoleKey)}`;
+  return `<section class="c-card ic-card"><h2 class="ic-subhead ic-mt0">${list.length ? `${fmtInt(list.length)} ${list.length === 1 ? 'cambio' : 'cambios'} sin publicar` : 'Sin cambios todavía'}</h2>
+    ${list.length ? `<ul class="ic-changes">${list.map((c) => `<li><b class="ic-nowrap">${esc(c.unitKey)}</b> <span class="ic-small">${esc(place(c.from))} → ${esc(place(c.to))}</span>${c.applies ? '' : ' <span class="c-tag c-tag--ink">Su día ya pasó: no se aplica</span>'}</li>`).join('')}</ul>` : '<p class="c-help">Toca una ubicación del plan para moverla.</p>'}</section>`;
 }
 
 function planBody(p: ViewPlan, st: State): string {
@@ -161,7 +192,7 @@ function planBody(p: ViewPlan, st: State): string {
     ${rolesCard(p, st)}
     ${report.messages?.length ? `<section class="c-card ic-card"><h2 class="ic-subhead">Reporte de carga</h2><ul class="ic-msgs">${report.messages.map((m) => `<li>${esc(m)}</li>`).join('')}</ul></section>` : ''}
     ${weekGrid(p, st)}
-    ${p.id !== null && !isSheetPlan(p) ? '<div id="plan-close"></div>' : ''}
+    ${p.id !== null && !isSheetPlan(p) && editOf(p) === null ? '<div id="plan-close"></div>' : ''}
     ${exceptionsPanel(report.exceptionList ?? [])}`;
 }
 
@@ -320,6 +351,7 @@ function exceptionsPanel(list: ExceptionRow[]): string {
 function wire(box: HTMLElement, st: State): void {
   box.querySelectorAll<HTMLButtonElement>('[data-tab]').forEach((b) => b.addEventListener('click', () => {
     st.tab = b.dataset.tab as Tab;
+    st.notice = '';
     st.week = currentWeek(shown(st), st.today);
     paint(box, st);
   }));
@@ -329,6 +361,19 @@ function wire(box: HTMLElement, st: State): void {
   }));
   box.querySelector('[data-action="generate"]')?.addEventListener('click', () => void onGenerate(box, st));
   box.querySelector('[data-action="save"]')?.addEventListener('click', () => void onSave(box, st));
+  const on = (action: string, run: () => unknown) => box.querySelector(`[data-action="${action}"]`)?.addEventListener('click', () => void run());
+  on('unlock', () => onUnlock(box, st));
+  on('show', () => {
+    showDraft(st.hub);
+    paintDraftBar();
+    toast('Abre Mi día o Seguimiento para ver el borrador');
+    paint(box, st);
+  });
+  on('edit', () => onEdit(box, st));
+  on('publish', () => onPublish(box, st));
+  on('discard', () => onDiscard(box, st));
+  const publish = box.querySelector<HTMLButtonElement>('[data-action="publish"]');
+  if (publish) publish.disabled = st.active?.id !== editOf(st.draft) || !changesOf(st).some((c) => c.applies);
   box.querySelector('[data-action="activate"]')?.addEventListener('click', () => void onActivate(box, st));
   box.querySelectorAll<HTMLButtonElement>('[data-su]').forEach((b) => b.addEventListener('click', () => void onMove(box, st, b)));
 }
@@ -359,15 +404,87 @@ async function onGenerate(box: HTMLElement, st: State): Promise<void> {
   }
 }
 
+async function onUnlock(box: HTMLElement, st: State): Promise<void> {
+  const done = await pinDialog({
+    title: 'Ver borrador guardado',
+    text: 'Queda abierto en esta pestaña hasta que salgas del hub.',
+    confirm: 'Ver',
+    busy: 'Revisando…',
+    pinLabel: 'PIN del hub o de administración',
+    run: async (pin) => {
+      await checkHubPin(pin, st.hub.hub_slug);
+      openDrafts(st.hub.hub_slug);
+    },
+  });
+  if (done) await reload(box, st, 'draft');
+}
+
+async function onEdit(box: HTMLElement, st: State): Promise<void> {
+  const active = st.active;
+  if (!active?.id) return;
+  const done = await pinDialog({
+    title: 'Editar plan activo',
+    text: `Se hace una copia para mover ubicaciones de hoy en adelante. Mi día sigue igual hasta que publiques.${st.hasDraft ? ' El borrador guardado de este hub se borra y no se puede recuperar.' : ''}${isSheetPlan(active) ? ' Si después se vuelve a importar la hoja, estos cambios se pierden.' : ''}`,
+    confirm: st.hasDraft ? 'Borrar borrador y editar' : 'Editar',
+    busy: 'Copiando…',
+    run: async (pin) => {
+      await startEdit(pin, active.id!, st.hasDraft);
+      openDrafts(st.hub.hub_slug);
+    },
+  });
+  if (!done) return;
+  hideDraft();
+  st.notice = '';
+  await reload(box, st, 'draft');
+}
+
+async function onPublish(box: HTMLElement, st: State): Promise<void> {
+  const draft = st.draft;
+  if (!draft?.id) return;
+  const n = changesOf(st).filter((c) => c.applies).length;
+  let skipped: string[] = [];
+  const done = await pinDialog({
+    title: 'Publicar cambios',
+    text: `${n === 1 ? 'Se aplica 1 cambio' : `Se aplican ${fmtInt(n)} cambios`} al plan activo de ${st.hub.display_name}, y Mi día los muestra desde ahora. Los días pasados y el ciclo no cambian.`,
+    confirm: 'Publicar',
+    busy: 'Publicando…',
+    run: async (pin) => {
+      skipped = (await publishEdit(pin, draft.id!)).skipped.map((s) => s.unit_key);
+    },
+  });
+  if (!done) return;
+  toast('Cambios publicados');
+  st.notice = skipped.length ? `No se aplicó lo de un día que ya pasó: ${skipped.join(', ')}.` : '';
+  await reload(box, st, 'active');
+}
+
+async function onDiscard(box: HTMLElement, st: State): Promise<void> {
+  const draft = st.draft;
+  if (!draft?.id) return;
+  const done = await pinDialog({
+    title: 'Descartar cambios',
+    text: 'Se borra esta copia. El plan activo se queda como está.',
+    confirm: 'Descartar',
+    busy: 'Descartando…',
+    run: async (pin) => {
+      await discardEdit(pin, draft.id!);
+    },
+  });
+  if (!done) return;
+  toast('Cambios descartados');
+  await reload(box, st, 'active');
+}
+
 async function onSave(box: HTMLElement, st: State): Promise<void> {
   const payload = st.preview?.payload;
   if (!payload) return;
   const done = await pinDialog({
     title: 'Guardar borrador',
-    text: st.draft ? 'Reemplaza el borrador guardado. El plan activo no cambia.' : 'Guarda el borrador para poder mover ubicaciones y activarlo. El plan activo no cambia.',
+    text: st.hasDraft ? 'Reemplaza el borrador guardado. El plan activo no cambia.' : 'Guarda el borrador para poder mover ubicaciones y activarlo. El plan activo no cambia.',
     confirm: 'Guardar',
     run: async (pin) => {
       await saveDraft(pin, payload);
+      openDrafts(st.hub.hub_slug);
     },
   });
   if (!done) return;

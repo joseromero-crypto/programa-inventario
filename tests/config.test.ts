@@ -52,7 +52,13 @@ describe('ic-admin access', () => {
       { action: 'save_priorities', hub_slug, rules: [], picks: [] }, { action: 'copy_priorities', hub_slug, to: ['mh-cumbres'] },
       { action: 'save_location_rules', hub_slug, rules: [] }, { action: 'set_hub_pin', hub_slug, pin: null },
       { action: 'activate', plan_id: 1 }, { action: 'close_apply', plan_id: 1 }, { action: 'import_program', plan: { hub_slug } },
+      { action: 'edit_start', plan_id: 1 }, { action: 'edit_publish', plan_id: 1 }, { action: 'edit_discard', plan_id: 1 },
     ]) expect(await send(b, HUB_PIN)).toBe(403);
+    expect(writes()).toEqual([]);
+  });
+  it('either PIN opens a hub\'s drafts, and a hub PIN only its own', async () => {
+    const unlock = (hub_slug: string) => ({ action: 'unlock', hub_slug });
+    expect([await send(unlock('mh-contry'), HUB_PIN), await send(unlock('mh-cumbres'), HUB_PIN), await send(unlock('mh-cumbres'), ADMIN), await send(unlock('mh-contry'), '9')]).toEqual([200, 401, 200, 401]);
     expect(writes()).toEqual([]);
   });
   it('the admin PIN does it all', async () => {

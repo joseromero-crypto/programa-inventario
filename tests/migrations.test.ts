@@ -451,6 +451,69 @@ describe('migration 0013 on PGlite: programs imported from the sheets', () => {
   });
 });
 
+describe('migration 0015 on PGlite: editing the active plan', () => {
+  const rpc = async <T>(sql: string, args: unknown[]) => (await one<{ r: T }>(`select ${sql} r`, args)).r;
+  const where = async (plan: number) => (await db.query<{ k: string; d: string; role: string; origin: string; id: number }>(
+    `select u.unit_key k, s.day::text d, r.role_key role, u.origin, u.id from public.ic_slot_units u join public.ic_slots s on s.id = u.slot_id join public.ic_roles r on r.id = s.role_id where u.plan_id = $1 order by u.unit_key, u.id`, [plan])).rows;
+  const setup = async () => {
+    await db.exec(`delete from public.ic_plans where hub_slug = 'mh-guadalupe'`);
+    const [d0, d1, d2] = [await today(), await plusDays(1), await plusDays(2)];
+    const p = { ...(await draftPayload(d1, d2)), hub_slug: 'mh-guadalupe', generator_version: 'hoja-1' };
+    p.slots.push({ ...p.slots[0]!, day: await plusDays(-1), items: [{ ...p.slots[0]!.items[0]!, unit_key: 'PAST' }] });
+    const { plan_id: active } = await rpc<{ plan_id: number }>(`public.ic_plan_import($1::jsonb, 'test')`, [JSON.stringify(p)]);
+    const { plan_id: draft } = await rpc<{ plan_id: number }>(`public.ic_plan_edit_start($1, false, 'test')`, [active]);
+    const move = async (key: string, day: string, role: string) => rpc(`public.ic_plan_move($1, $2, $3, $4, 'test')`, [draft, (await where(draft)).find((u) => u.k === key)!.id, day, role]);
+    return { active, draft, move, d0, d1, d2 };
+  };
+
+  it('publishes into the same plan: same id, cycle and visits; the draft is gone', async () => {
+    const { active, draft, move, d1, d2 } = await setup();
+    const before = await where(active);
+    expect((await where(draft)).map((u) => [u.k, u.d])).toEqual(before.map((u) => [u.k, u.d]));
+    await move('A-1', d2, 'lider_am');
+    expect(await where(active)).toEqual(before); // nothing yet
+    const r = await rpc<{ plan_id: number; moved: number; skipped: unknown[] }>(`public.ic_plan_edit_publish($1, 'test')`, [draft]);
+    expect(r).toMatchObject({ plan_id: active, moved: 1, skipped: [] });
+    const after = await where(active);
+    expect(after.map((u) => u.id)).toEqual(before.map((u) => u.id));
+    expect(after.find((u) => u.k === 'A-1')).toMatchObject({ d: d2, role: 'lider_am', origin: 'coordinator' });
+    expect(after.find((u) => u.k === 'A-2')).toMatchObject({ d: d1, origin: 'generated' });
+    expect((await db.query(`select status, cycle_no from public.ic_plans where hub_slug = 'mh-guadalupe'`)).rows).toEqual([{ status: 'active', cycle_no: 1 }]);
+  });
+
+  it('never rewrites a day that passed while the draft waited', async () => {
+    const { active, draft, move, d1, d2 } = await setup();
+    await move('A-1', d2, 'lider_am');
+    await move('A-2', d2, 'lider_am');
+    // The next day arrives for A-1 only: its visit in the active plan is now in the past.
+    const past = await one<{ id: number }>(`select id from public.ic_slots where plan_id = $1 and day = $2`, [active, await plusDays(-1)]);
+    await db.query(`update public.ic_slot_units set slot_id = $1 where plan_id = $2 and unit_key = 'A-1'`, [past.id, active]);
+    const r = await rpc<{ moved: number; skipped: { unit_key: string }[] }>(`public.ic_plan_edit_publish($1, 'test')`, [draft]);
+    expect([r.moved, r.skipped.map((s) => s.unit_key)]).toEqual([1, ['A-1']]);
+    expect((await where(active)).find((u) => u.k === 'A-1')!.d).toBe(await plusDays(-1));
+    expect(d1 < d2).toBe(true);
+  });
+
+  it('refuses to lose a draft unasked, to activate an edit, and to publish over another plan', async () => {
+    const { active, draft } = await setup();
+    await expect(rpc(`public.ic_plan_edit_start($1, false, 'test')`, [active])).rejects.toThrow(/IC_DRAFT_EXISTS/);
+    await expect(rpc(`public.ic_plan_activate($1, 'test')`, [draft])).rejects.toThrow(/IC_IS_EDIT/);
+    await db.query(`update public.ic_plans set status = 'closed' where id = $1`, [active]);
+    await expect(rpc(`public.ic_plan_edit_publish($1, 'test')`, [draft])).rejects.toThrow(/IC_EDIT_STALE/);
+    await rpc(`public.ic_plan_edit_discard($1, 'test')`, [draft]);
+    expect(Number((await one<{ n: string }>(`select count(*) n from public.ic_plans where id = $1`, [draft])).n)).toBe(0);
+  });
+
+  it('only drafts copied from an active plan are published or discarded; all closed to anon', async () => {
+    const own = (await rpc<{ plan_id: number }>(`public.ic_plan_save_draft($1::jsonb, 'test')`, [JSON.stringify(await draftPayload(await plusDays(1), await plusDays(2)))])).plan_id;
+    await expect(rpc(`public.ic_plan_edit_publish($1, 'test')`, [own])).rejects.toThrow(/IC_NOT_EDIT/);
+    await expect(rpc(`public.ic_plan_edit_discard($1, 'test')`, [own])).rejects.toThrow(/IC_NOT_EDIT/);
+    for (const f of ['ic_plan_edit_start(bigint, boolean, text)', 'ic_plan_edit_publish(bigint, text)', 'ic_plan_edit_discard(bigint, text)']) {
+      expect((await one<{ ok: boolean }>(`select has_function_privilege('anon', 'public.${f}', 'execute') ok`)).ok).toBe(false);
+    }
+  });
+});
+
 describe('migration 0014 on PGlite: flags, stock of a past day, half-loaded days', () => {
   const HUB = 'mh-guadalupe';
   const r = async <T>(sql: string, params: unknown[] = []) => (await one<{ r: T }>(`select ${sql} r`, params)).r;

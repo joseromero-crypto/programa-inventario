@@ -1,7 +1,8 @@
 // ic-admin plan actions: request validation and error messages. Pure (no I/O), Vitest-tested.
 // The writes themselves run in one transaction each, in SQL (0008_ic_plan_actions.sql):
 //   save_draft → ic_plan_save_draft, move → ic_plan_move, activate → ic_plan_activate,
-//   import_program → ic_plan_import (0013).
+//   import_program → ic_plan_import (0013), edit_* → ic_plan_edit_* (0015).
+// unlock only checks the PIN: it opens the hub's drafts on screen.
 
 export const ROLE_KEYS = ['aux_inv', 'lider_am', 'lider_pm', 'aux_rec', 'aux_cal'] as const;
 export const LAYERS = ['priority', 'cold_room', 'tier0', 'freezer', 'rotation', 'tier_weekly', 'unidentified'] as const;
@@ -51,7 +52,11 @@ export type AdminAction =
   | { action: 'save_draft'; plan: DraftPayload }
   | { action: 'import_program'; plan: DraftPayload }
   | { action: 'move'; plan_id: number; slot_unit_id: number; day: string; role: RoleKeyStr }
-  | { action: 'activate'; plan_id: number };
+  | { action: 'activate'; plan_id: number }
+  | { action: 'unlock'; hub_slug: string }
+  | { action: 'edit_start'; plan_id: number; replace: boolean }
+  | { action: 'edit_publish'; plan_id: number }
+  | { action: 'edit_discard'; plan_id: number };
 
 export type Parsed = { ok: true; value: AdminAction } | { ok: false; error: string };
 
@@ -177,6 +182,13 @@ export function parseAdminRequest(body: unknown): Parsed {
         };
       case 'activate':
         return { ok: true, value: { action: 'activate', plan_id: int(b.plan_id, 'plan_id', 1) } };
+      case 'unlock':
+        return { ok: true, value: { action: 'unlock', hub_slug: str(b.hub_slug, 'hub_slug', 60) } };
+      case 'edit_start':
+        return { ok: true, value: { action: 'edit_start', plan_id: int(b.plan_id, 'plan_id', 1), replace: b.replace === true } };
+      case 'edit_publish':
+      case 'edit_discard':
+        return { ok: true, value: { action: b.action, plan_id: int(b.plan_id, 'plan_id', 1) } };
       default:
         return { ok: false, error: 'acción desconocida' };
     }
@@ -186,10 +198,11 @@ export function parseAdminRequest(body: unknown): Parsed {
   }
 }
 
-/** SQL function and arguments for an action (ping has none). */
+/** SQL function and arguments for an action (ping and unlock have none). */
 export function rpcCall(a: AdminAction, actor: string): { fn: string; args: Record<string, unknown> } | null {
   switch (a.action) {
     case 'ping':
+    case 'unlock':
       return null;
     case 'save_draft':
       return { fn: 'ic_plan_save_draft', args: { p: a.plan, p_actor: actor } };
@@ -199,6 +212,11 @@ export function rpcCall(a: AdminAction, actor: string): { fn: string; args: Reco
       return { fn: 'ic_plan_move', args: { p_plan_id: a.plan_id, p_slot_unit_id: a.slot_unit_id, p_day: a.day, p_role: a.role, p_actor: actor } };
     case 'activate':
       return { fn: 'ic_plan_activate', args: { p_plan_id: a.plan_id, p_actor: actor } };
+    case 'edit_start':
+      return { fn: 'ic_plan_edit_start', args: { p_plan_id: a.plan_id, p_replace: a.replace, p_actor: actor } };
+    case 'edit_publish':
+    case 'edit_discard':
+      return { fn: `ic_plan_${a.action}`, args: { p_plan_id: a.plan_id, p_actor: actor } };
   }
 }
 
@@ -218,6 +236,10 @@ const SQL_ERRORS: Record<string, [number, string]> = {
   IC_NOT_SHEET: [400, 'Este plan no viene de una hoja.'],
   IC_ACTIVE_GENERATED: [409, 'El plan activo de este hub se generó en la app. El programa de la hoja no lo reemplaza.'],
   IC_SHEET_PLAN: [409, 'El programa de la hoja no se cierra por semana.'],
+  IC_DRAFT_EXISTS: [409, 'Este hub ya tiene un borrador guardado. Recarga la página.'],
+  IC_EDIT_STALE: [409, 'El plan activo cambió desde que empezaste a editarlo. Descarta los cambios y vuelve a empezar.'],
+  IC_NOT_EDIT: [409, 'Este borrador no viene del plan activo.'],
+  IC_IS_EDIT: [409, 'Estos son cambios al plan activo: se publican, no se activan.'],
   IC_NOT_ACTIVE: [409, 'Solo se cierra una semana del plan activo.'],
   IC_WEEK_CLOSED: [409, 'Esa semana ya está cerrada.'],
   IC_PREV_OPEN: [409, 'Primero cierra la semana anterior.'],

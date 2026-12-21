@@ -59,6 +59,11 @@ export function replace(view: View): void {
   render(view);
 }
 
+/** Paints the current view again. */
+export function refresh(): void {
+  render(current.view);
+}
+
 export function back(): void {
   history.back();
 }

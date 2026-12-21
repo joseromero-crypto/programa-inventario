@@ -4,11 +4,12 @@
 //
 //   POST, header `x-admin-pin` = IC_ADMIN_PIN secret, or the PIN of the hub being written
 //   Admin PIN, any hub:
-//     ping · save_draft { plan } · import_program { plan } · activate { plan_id } · close_preview / close_apply { plan_id, week, … }
+//     ping · save_draft { plan } · import_program { plan } · activate { plan_id } · edit_start { plan_id, replace } · edit_publish / edit_discard { plan_id }
+//     close_preview / close_apply { plan_id, week, … }
 //     save_priorities { hub_slug, rules, picks } · copy_priorities { hub_slug, to }
 //     save_location_rules { hub_slug, rules } · set_hub_pin { hub_slug, pin | null } · solve_flag { hub_slug, id }
 //   Admin PIN, or the hub's own PIN:
-//     move { plan_id, slot_unit_id, day, role } (drafts only)
+//     unlock { hub_slug } · move { plan_id, slot_unit_id, day, role } (drafts only)
 //     save_schedule { hub_slug, priority_days, cold_days, freezer_days, roles }
 //
 // Called from the browser, so it answers CORS preflight. verify_jwt = false (anon app, PIN auth).

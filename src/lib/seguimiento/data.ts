@@ -10,6 +10,7 @@ import type { CurrentRow } from '../../../supabase/functions/_shared/close_admin
 import { loadGeneratorInput, type LoadedInput, type RoleRow } from '../plan/inputs';
 import { isSheetPlan, type ViewPlan, type ViewSlot, type ViewUnit } from '../plan/model';
 import { planLocations } from '../plan/levels';
+import { draftShown } from '../draftSession';
 import { fetchPlan, fetchPlanHeads } from '../plan/store';
 import { supabase } from '../supabase';
 import { addDays, mondayOf } from '../time';
@@ -180,11 +181,14 @@ export async function fetchConf(hubSlug: string, from: string, to: string): Prom
   return data as ConfData;
 }
 
-/** The plan Seguimiento follows: the active one, else the saved draft (shown as such). */
+/** The plan Mi día and Seguimiento show: the active one, or the draft while this tab is previewing it. */
 export async function fetchTrackedPlan(hubSlug: string): Promise<ViewPlan | null> {
   const heads = await fetchPlanHeads(hubSlug);
-  const head = heads.active ?? heads.draft;
-  return head ? fetchPlan(head) : null;
+  if (draftShown()?.hub_slug === hubSlug) {
+    if (!heads.draft) throw new Error('El borrador que estabas viendo ya no existe. Sal del borrador para ver el plan activo.');
+    return fetchPlan(heads.draft);
+  }
+  return heads.active ? fetchPlan(heads.active) : null;
 }
 
 /** Current sorting locations (normalize, the same code the generator uses). */

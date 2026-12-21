@@ -6,6 +6,7 @@ import type { AdminAction, DraftPayload } from '../../../supabase/functions/_sha
 import { supabase } from '../supabase';
 import type { CloseResult } from '../../../supabase/functions/_shared/week_close';
 import type { CurrentRow } from '../../../supabase/functions/_shared/close_admin';
+import { editOf } from './edit';
 import { byWalk, type StoredReport, type ViewPlan, type ViewSlot } from './model';
 
 const PAGE = 1000;
@@ -15,7 +16,7 @@ interface PlanRow {
   generator_version: string; report: StoredReport; params: Record<string, unknown>; created_at: string; activated_at: string | null;
 }
 interface SlotRow { id: number; week: number; global_week: number; day: string; capacity: number; extra: boolean; notes: string[]; ic_roles: { role_key: RoleKey } }
-interface UnitRow { id: number; slot_id: number; unit_key: string; unit_kind: ViewSlot['units'][number]['unitKind']; layer: ViewSlot['units'][number]['layer']; load: number; sku_count: number; loose_count: number; positive_est: number; walk_rank: number; origin: string }
+interface UnitRow { id: number; slot_id: number; unit_key: string; unit_kind: ViewSlot['units'][number]['unitKind']; layer: ViewSlot['units'][number]['layer']; load: number; sku_count: number; loose_count: number; positive_est: number; walk_rank: number; origin: string; copied_from?: number | null; added_at?: string }
 
 async function all<T>(q: (from: number, to: number) => PromiseLike<{ data: unknown; error: { message: string } | null }>): Promise<T[]> {
   const out: T[] = [];
@@ -49,9 +50,12 @@ export async function fetchPlan(head: PlanRow, days?: string[]): Promise<ViewPla
     if (days) q = q.in('day', days);
     return q.order('id').range(a, b);
   });
+  const editing = editOf(head) !== null;
+  const cols = `id, slot_id, unit_key, unit_kind, layer, load, sku_count, loose_count, positive_est, walk_rank, origin${editing ? ', copied_from, added_at' : ''}`;
+  const since = Date.parse(head.created_at);
   const ids = slots.map((s) => s.id);
   const units = ids.length === 0 ? [] : await all<UnitRow>((a, b) => {
-    let q = supabase.from('ic_slot_units').select('id, slot_id, unit_key, unit_kind, layer, load, sku_count, loose_count, positive_est, walk_rank, origin').eq('plan_id', head.id);
+    let q = supabase.from('ic_slot_units').select(cols).eq('plan_id', head.id);
     if (days) q = q.in('slot_id', ids);
     return q.order('id').range(a, b);
   });
@@ -83,6 +87,8 @@ export async function fetchPlan(head: PlanRow, days?: string[]): Promise<ViewPla
           .map((u) => ({
             id: u.id, unitKey: u.unit_key, unitKind: u.unit_kind, layer: u.layer, load: Number(u.load), skuCount: u.sku_count,
             looseCount: Number(u.loose_count), positiveEst: Number(u.positive_est), walkRank: u.walk_rank, moved: u.origin === 'coordinator',
+            // Moved after the copy was made: what publishing would change.
+            ...(editing && u.copied_from && Date.parse(u.added_at ?? '') > since ? { movedFrom: u.copied_from } : {}),
           }))
           .sort(byWalk),
       }))
@@ -117,6 +123,12 @@ export const saveDraft = (pin: string, plan: DraftPayload) => admin<{ plan_id: n
 export const importProgram = (pin: string, plan: DraftPayload) => admin<{ plan_id: number; cycle_no: number; previous_plan: number | null; slots: number; units: number }>(pin, { action: 'import_program', plan });
 export const moveUnit = (pin: string, plan_id: number, slot_unit_id: number, day: string, role: RoleKey) => admin<{ ok: true; unit_key: string }>(pin, { action: 'move', plan_id, slot_unit_id, day, role });
 export const activatePlan = (pin: string, plan_id: number) => admin<{ ok: true; previous_plan: number | null }>(pin, { action: 'activate', plan_id });
+
+/** Throws unless the PIN is the admin's or this hub's. It opens the hub's drafts on screen. */
+export const checkHubPin = (pin: string, hub_slug: string) => admin<{ ok: true }>(pin, { action: 'unlock', hub_slug });
+export const startEdit = (pin: string, plan_id: number, replace: boolean) => admin<{ plan_id: number }>(pin, { action: 'edit_start', plan_id, replace });
+export const publishEdit = (pin: string, plan_id: number) => admin<{ ok: true; moved: number; skipped: { unit_key: string }[] }>(pin, { action: 'edit_publish', plan_id });
+export const discardEdit = (pin: string, plan_id: number) => admin<{ ok: true }>(pin, { action: 'edit_discard', plan_id });
 
 // ───────────── configuration (admin PIN; the schedule also with the hub's own PIN) ─────────────
 

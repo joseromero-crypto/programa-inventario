@@ -1,7 +1,9 @@
 import './styles/calii-theme.css';
 import './styles/app.css';
 import { clearAdminPin } from './lib/adminSession';
+import { endDraftSession } from './lib/draftSession';
 import { back, startRouter, type View } from './router';
+import { paintDraftBar } from './pages/draftBar';
 import { renderHubPicker } from './pages/hubPicker';
 import { renderHubHome } from './pages/hubHome';
 import { renderAdmin } from './pages/admin';
@@ -21,6 +23,8 @@ root.addEventListener('click', (e) => {
 
 startRouter((view: View) => {
   if (view.name === 'picker' || view.name === 'hub') clearAdminPin(); // left Administración
+  if (view.name === 'picker') endDraftSession(); // left the hub
+  paintDraftBar();
   switch (view.name) {
     case 'picker': return void renderHubPicker(root);
     case 'hub': return renderHubHome(root, view.hub);

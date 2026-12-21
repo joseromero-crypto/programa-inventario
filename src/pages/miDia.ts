@@ -8,8 +8,7 @@ import { readChecks, writeChecks } from '../lib/midia/checks';
 import { pendingFor, type Pending, type PendingItem, type PendingRack, type StockThen } from '../lib/midia/pending';
 import { fetchHubConfig, loadGeneratorInput, type RoleRow } from '../lib/plan/inputs';
 import { byWalk, slotTotals, unitTags, type ViewPlan } from '../lib/plan/model';
-import { fetchActivePlanHead, fetchPlan } from '../lib/plan/store';
-import { planUnits, fetchConf, type ConfData } from '../lib/seguimiento/data';
+import { fetchTrackedPlan, planUnits, fetchConf, type ConfData } from '../lib/seguimiento/data';
 import { addFlag, fetchFlags, undoFlag, type Flag } from '../lib/flags';
 import { syncServerNow } from '../lib/sources/clock';
 import { NoSortingError } from '../lib/sources/sorting';
@@ -49,12 +48,11 @@ export async function renderMiDia(root: HTMLElement, hub: HubRef): Promise<void>
     </main>`;
   const box = root.querySelector<HTMLElement>('#midia')!;
   try {
-    const [today, { hub: cfg, roles }, head] = await Promise.all([syncServerNow(), fetchHubConfig(hub.hub_slug), fetchActivePlanHead(hub.hub_slug)]);
-    if (!head) {
+    const [today, { hub: cfg, roles }, plan] = await Promise.all([syncServerNow(), fetchHubConfig(hub.hub_slug), fetchTrackedPlan(hub.hub_slug)]);
+    if (!plan) {
       if (box.isConnected) box.innerHTML = `<div class="c-empty">${esc(hub.display_name)} no tiene un plan activo. Se genera y se activa en Plan.</div>`;
       return;
     }
-    const plan = await fetchPlan(head);
     if (!box.isConnected) return;
     const days = cycleDays(plan, plan.slots.map((s) => s.day));
     const inPlan = new Set(plan.slots.filter((s) => s.units.length).map((s) => s.role));
@@ -63,7 +61,8 @@ export async function renderMiDia(root: HTMLElement, hub: HubRef): Promise<void>
       roles: roles.filter((r) => inPlan.has(r.role_key) || (r.active && r.weekly_capacity > 0)),
       day: days.find((d) => d >= today) ?? days[days.length - 1] ?? today,
       role: null,
-      done: readChecks(localStorageOrNone(), hub.hub_slug, head.id),
+      // A draft's marks aren't kept: they would replace the active plan's on this device.
+      done: plan.status === 'draft' ? new Set() : readChecks(localStorageOrNone(), hub.hub_slug, plan.id!),
       src: null,
       then: new Map(),
       openRacks: new Set(),
@@ -90,7 +89,7 @@ async function loadSources(st: State): Promise<Sources> {
   const from = st.plan.cycleStart;
   const limit = addDays(from, MAX_CONF_DAYS);
   const to = st.today < from ? from : st.today > limit ? limit : st.today;
-  const [loaded, conf, flags] = await Promise.all([loadGeneratorInput(st.hub.hub_slug), fetchConf(st.hub.hub_slug, from, to), fetchFlags(st.hub.hub_slug)]);
+  const [loaded, conf, flags] = await Promise.all([loadGeneratorInput(st.hub.hub_slug), fetchConf(st.hub.hub_slug, from, to), st.plan.status === 'draft' ? [] : fetchFlags(st.hub.hub_slug)]);
   if (loaded.counts.sorting === 0) throw new NoSortingError();
   return { flags, units: planUnits(loaded, st.plan), stock: loaded.input.stock, stockDate: loaded.stockDate, conf };
 }
@@ -128,7 +127,7 @@ function paint(box: HTMLElement, st: State): void {
 
 function route(st: State): string {
   const vs = visits(st);
-  if (!st.days.includes(st.day)) return '<div class="c-empty">El plan activo no cubre esta fecha.</div>';
+  if (!st.days.includes(st.day)) return `<div class="c-empty">${st.plan.status === 'draft' ? 'El borrador' : 'El plan activo'} no cubre esta fecha.</div>`;
   if (!vs.length) return `<div class="c-empty">${esc(label(st))} no tiene estantes este día.</div>`;
   const notes = st.plan.slots.filter((s) => s.day === st.day && s.role === st.role).flatMap((s) => s.notes);
   const t = slotTotals(vs.map((v) => v.u));
@@ -155,7 +154,7 @@ function route(st: State): string {
           <button class="ic-check" data-check="${u.id}" role="checkbox" aria-checked="${on}" aria-label="${esc(`Marcar ${u.unitKey} como terminado`)}"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></button>
         </li>`;
     }).join('')}</ol>
-    <p class="c-help">La marca es solo para ti y se queda en este teléfono. Lo que cuenta es lo que confirmas en Retool.</p>`;
+    <p class="c-help">${st.plan.status === 'draft' ? 'Es un borrador: las marcas no se guardan.' : 'La marca es solo para ti y se queda en este teléfono. Lo que cuenta es lo que confirmas en Retool.'}</p>`;
 }
 
 const marked = (st: State) => {
@@ -233,7 +232,7 @@ function pendingBody(st: State, p: Pending | null): string {
         <div class="c-card ic-card">${p.racks.map((r) => `
           <details class="ic-exc" data-rack="${esc(r.key)}"${st.openRacks.has(r.key) ? ' open' : ''}>
             <summary><span class="ic-pend-rack"><span class="ic-nowrap">${esc(r.key)}</span><span class="ic-when">Tocaba: ${esc(dayShort(r.day, st.plan))} · ${fmtInt(r.confirmed)} de ${fmtInt(r.products)} confirmados</span></span><span class="c-tag c-num">${fmtInt(r.items.length)} ${r.items.length === 1 ? 'producto' : 'productos'}</span></summary>
-            <ul class="ic-prods">${r.items.map((i) => `<li><span class="ic-pick-name">${esc(i.name)}<span class="ic-when">${esc([i.where || 'sin nivel', i.sku].join(' · '))}</span></span><span class="ic-prod-flag"><b class="c-num ic-nowrap">${esc(qtyText(i.qty, i.unit))}</b><button class="c-btn c-btn--outline c-btn--sm" data-flag="${esc(i.sku)}" data-flag-rack="${esc(r.key)}" aria-label="${esc(`No está ahí: ${i.name}`)}">No está ahí</button></span></li>`).join('')}</ul>
+            <ul class="ic-prods">${r.items.map((i) => `<li><span class="ic-pick-name">${esc(i.name)}<span class="ic-when">${esc([i.where || 'sin nivel', i.sku].join(' · '))}</span></span><span class="ic-prod-flag"><b class="c-num ic-nowrap">${esc(qtyText(i.qty, i.unit))}</b>${st.plan.status === 'draft' ? '' : `<button class="c-btn c-btn--outline c-btn--sm" data-flag="${esc(i.sku)}" data-flag-rack="${esc(r.key)}" aria-label="${esc(`No está ahí: ${i.name}`)}">No está ahí</button>`}</span></li>`).join('')}</ul>
           </details>`).join('')}</div>
         <p class="c-help">${src.stockDate ? `La cantidad es el stock del ${esc(formatShortDay(src.stockDate))}.` : 'La cantidad es la última confirmada.'}</p>${noFile}`;
     }
@@ -315,5 +314,5 @@ function onCheck(box: HTMLElement, st: State, b: HTMLButtonElement): void {
   b.setAttribute('aria-checked', String(on));
   b.closest('.ic-stop')!.classList.toggle('is-done', on);
   box.querySelector('[data-marked]')!.textContent = marked(st);
-  if (!writeChecks(localStorageOrNone(), st.hub.hub_slug, st.plan.id!, st.done)) toast('Este teléfono no deja guardar la marca');
+  if (st.plan.status !== 'draft' && !writeChecks(localStorageOrNone(), st.hub.hub_slug, st.plan.id!, st.done)) toast('Este teléfono no deja guardar la marca');
 }

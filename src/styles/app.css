@@ -294,6 +294,9 @@ button.ic-unit:hover{background:var(--c-surface-hover);border-color:var(--c-line
 .ic-des-hub{max-width:320px}
 .ic-seg-fit button{flex:1 0 auto}
 @media (max-width:420px){.ic-seg-fit button{padding:0 5px;font-size:12px}}
+/* The draft shown in place of the active plan: over every screen, always in sight */
+.ic-draft-bar{position:sticky;top:0;z-index:20;display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:var(--s-2) var(--s-4);padding:var(--s-2) var(--s-4);background:var(--c-ink);color:var(--c-white);font-size:14px}
+.ic-changes{display:flex;flex-direction:column;gap:var(--s-2);list-style:none;padding:0;margin:0}
 
 /* Mi día › Pendientes: "No está ahí" and the days without a file */
 .ic-prod-flag{display:flex;flex-direction:column;align-items:flex-end;gap:6px;flex-shrink:0}

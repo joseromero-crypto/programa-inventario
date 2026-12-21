@@ -30,7 +30,7 @@ export const isConfigAction = (a: unknown): a is ConfigAction['action'] => (CONF
 // ───────────── who may do what ─────────────
 
 /** What a hub's coordinator PIN may do, and only in its own hub. Everything else needs the admin PIN. */
-export const COORDINATOR_ACTIONS: readonly string[] = ['ping', 'save_schedule', 'move'];
+export const COORDINATOR_ACTIONS: readonly string[] = ['ping', 'unlock', 'save_schedule', 'move'];
 
 export type Access = { role: 'admin' } | { role: 'coordinator'; hub: string };
 

@@ -36,7 +36,7 @@ export async function renderSeguimiento(root: HTMLElement, hub: HubRef): Promise
   try {
     const [today, { roles }, plan] = await Promise.all([syncServerNow(), fetchHubConfig(hub.hub_slug), fetchTrackedPlan(hub.hub_slug)]);
     if (!plan) {
-      if (box.isConnected) box.innerHTML = `<div class="c-empty">${esc(hub.display_name)} todavía no tiene plan. El coordinador lo genera en Plan.</div>`;
+      if (box.isConnected) box.innerHTML = `<div class="c-empty">${esc(hub.display_name)} no tiene un plan activo. Se genera y se activa en Plan.</div>`;
       return;
     }
     const t = await loadTracking(hub.hub_slug, plan, roles, today);

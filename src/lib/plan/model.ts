@@ -27,6 +27,7 @@ export interface ViewUnit {
   positiveEst: number;
   walkRank: number;
   moved: boolean; // moved by the coordinator
+  movedFrom?: number; // editing the active plan: the active plan's visit this one was moved from
 }
 
 export interface ViewSlot {
