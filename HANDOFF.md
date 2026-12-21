@@ -8,6 +8,22 @@ The sorting isn't final. Build the skeleton: the app must work from whatever dat
 coverage table and suggested move in these notes and in the spec is provisional: don't design for it, report it or ask Jose to act on it.
 He will say when the data is correct; drafts are generated then.
 
+## 2026-12-21 — "No está ahí", pendientes by that day's stock, half-loaded days
+**Not live yet:** migration `0014_ic_flags.sql`, the new function `ic-flag` and `ic-admin` have to be applied/deployed BEFORE Jose pushes: without them Mi día's
+Pendientes shows an error. `npx supabase db push --remote --include-all`, then `npx supabase functions deploy ic-flag` and `… ic-admin`
+(`--project-ref uuqqtksxlgkztenojufm --use-api`). Checked in the browser with the new server calls simulated in the tab, and on PGlite; not live.
+- **Pendientes lists only what had stock the day the rack was due** (Jose), from that day's Registro file (`ic_stock_on`, `ic_stock_missed`), and still has stock.
+  Racks whose day has no file go to "Días sin archivo de inventario" and mark nothing. Only Cumbres Dec 17 is loaded, so today almost everything is there:
+  each hub's file has to be uploaded every day in Administración › Archivos.
+- **"No está ahí"** on each pending product (`src/lib/flags.ts`, `ic_flags`): no PIN, can be undone, takes it off the list until the rack's next visit.
+  **Administración › Marcados** lists them per hub with "Resuelto" (admin PIN). A later confirmation in Retool closes one by itself.
+- **Half days:** the Sheet copy runs at 23:52 and sometimes brings half of that same day (8 times since Nov 10). `ic_conf_for_plan` now counts a day as
+  covered only when something was imported after it ended, or its file is loaded. It avoids false "No hecho" (and false "Faltan" in Desempeño).
+- **Timing, known:** a day reaches the app through the Sheet at 23:52 of the NEXT day. So Tuesday to Friday Mi día says "Faltan los datos de ayer" and
+  shows no pendientes, unless yesterday's file is uploaded in the morning.
+- **Cumbres A-0** has been in the sorting since its first upload (Oct 30, 221 products; 214 on Dec 20). It was never in the hub's sheet.
+- **Next:** the sorting app shows the flags as top priority; it can read `ic_flag_list(hub)` with the anon key.
+
 ## 2026-12-21 — Jose's first test of the screens: fixes
 No migration or deploy: only screens. The shared `seguimiento.ts` got an optional field (`Visit.until`) that `ic-admin` doesn't use. **Left for Jose:** push.
 - **Seguimiento says done or not** (Jose): "Hecho", "No hecho", or still to come. Anyone's confirmations count; after its day it's "Hecho*".
@@ -17,10 +33,6 @@ No migration or deploy: only screens. The shared `seguimiento.ts` got an optiona
 - Pendientes shows only what each person missed, under its day. The list of SKUs never confirmed is gone (Jose), and `neverConfirmed` with it.
 - **Mi día** always opens on today, also when the hub doesn't work that day (Contry on Monday). Each pending rack says "Tocaba: S1 miércoles · 10 de 18 confirmados".
 - **Plan:** "Total de la semana" column per person: SKUs and expected with stock.
-- **Known, not solved:** Mi día's Pendientes compares with the latest stock, not the stock of the day the rack was due, so a product that arrived
-  later shows as pending. Jose wants only what was available that day. It needs each day's file (`ic_stock_missed`); only Cumbres Dec 17 is loaded.
-- **Idea to agree with Jose:** a "No está ahí" button per pending product: flags it (inventory or sorting is wrong), takes it off the list, and the
-  sorting app shows it as top priority. Needs a table, a way to write without a PIN, and the sorting app reading it.
 
 ## 2026-12-21 — the hubs' sheets are the active plans (live)
 **Migration 0013 is applied, `ic-admin` is deployed, and the seven programs are imported on `armado-ch` (2026-12-21, at Jose's request).** Plans 3–9,

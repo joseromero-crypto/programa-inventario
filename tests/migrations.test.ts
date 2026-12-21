@@ -450,3 +450,56 @@ describe('migration 0013 on PGlite: programs imported from the sheets', () => {
     }
   });
 });
+
+describe('migration 0014 on PGlite: flags, stock of a past day, half-loaded days', () => {
+  const HUB = 'mh-guadalupe';
+  const r = async <T>(sql: string, params: unknown[] = []) => (await one<{ r: T }>(`select ${sql} r`, params)).r;
+  const add = async (o: Record<string, unknown> = {}) => r<{ id: number }>(`public.ic_flag_add($1::jsonb)`, [JSON.stringify({ hub_slug: HUB, sku: 'AAA111', rack: 'XX-1', place: 'nivel 1', qty: 3, role: 'aux_inv', due_day: await plusDays(-1), ...o })]);
+  const list = () => r<{ id: number; name: string; open: boolean }[]>(`public.ic_flag_list('${HUB}')`);
+
+  it('keeps one open flag per product and rack; undone ones disappear', async () => {
+    const a = await add();
+    expect((await add()).id).toBe(a.id);
+    expect(await list()).toMatchObject([{ id: a.id, name: 'Aceite de oliva 500ml', open: true }]);
+    await r(`public.ic_flag_undo('${HUB}', $1)`, [a.id]);
+    expect(await list()).toEqual([]);
+    await expect(r(`public.ic_flag_undo('${HUB}', $1)`, [a.id])).rejects.toThrow(/IC_FLAG_CLOSED/);
+  });
+  it('closes when solved, or by itself with a later confirmation', async () => {
+    const a = await add();
+    await expect(r(`public.ic_flag_solve('mh-contry', $1, 't')`, [a.id])).rejects.toThrow(/IC_FLAG_CLOSED/);
+    await r(`public.ic_flag_solve('${HUB}', $1, 't')`, [a.id]);
+    expect(await list()).toMatchObject([{ id: a.id, open: false }]);
+    const b = await add({ sku: 'BBB222' });
+    await db.query(`insert into public.ic_conf_events (hub_slug, sku, login, role_key, local_date, event_ts, src_key) values ('${HUB}', 'BBB222', 'x', 'aux_inv', $1, now() + interval '1 minute', 'f1')`, [await today()]);
+    expect((await list()).find((f) => f.id === b.id)!.open).toBe(false);
+    await db.query(`delete from public.ic_conf_events where src_key = 'f1'`);
+  });
+  it('refuses what does not exist, and anon only reads', async () => {
+    await expect(add({ hub_slug: 'mh-nada' })).rejects.toThrow(/IC_HUB_UNKNOWN/);
+    for (const bad of [{ sku: 'NADA' }, { role: 'jefe' }, { due_day: await plusDays(1) }, { due_day: null }]) await expect(add(bad)).rejects.toThrow(/IC_FLAG_INVALID/);
+    const can = (f: string) => r<boolean>(`has_function_privilege('anon', 'public.${f}', 'execute')`);
+    for (const f of ['ic_flag_add(jsonb)', 'ic_flag_undo(text, bigint)', 'ic_flag_solve(text, bigint, text)']) expect(await can(f)).toBe(false);
+    for (const f of ['ic_flag_list(text)', 'ic_stock_on(text, jsonb)', 'ic_conf_for_plan(text, date, date)']) expect(await can(f)).toBe(true);
+    expect(await r<boolean>(`has_table_privilege('anon', 'public.ic_flags', 'select, insert, update, delete')`)).toBe(false);
+  });
+  it('answers what had stock on each day, and which days have a file', async () => {
+    const [d, e] = [await plusDays(-2), await plusDays(-3)];
+    await db.query(`insert into public.ic_daily_files (hub_slug, local_date, route, rows_in, confirmed, with_stock, missed) values ('${HUB}', $1, 'upload', 2, 0, 1, 1)`, [d]);
+    await db.query(`insert into public.ic_stock_missed values ('${HUB}', $1, 'AAA111', 4)`, [d]);
+    expect(await r(`public.ic_stock_on('${HUB}', $1::jsonb)`, [JSON.stringify([[d, 'AAA111'], [d, 'BBB222'], [e, 'AAA111']])])).toEqual({ days: [d], had: [[d, 'AAA111']] });
+    expect(await r(`public.ic_stock_on('${HUB}', '[]')`)).toEqual({ days: [], had: [] });
+    await db.query(`delete from public.ic_daily_files where hub_slug = '${HUB}'`);
+  });
+  it('a day copied before it ended is not covered until the next copy', async () => {
+    const [day, before] = [await plusDays(-1), await plusDays(-2)];
+    const through = () => r<{ last_local_date: string }>(`public.ic_conf_for_plan('${HUB}', $1, $2)`, [before, await0]).then((x) => x.last_local_date);
+    const await0 = await today();
+    const imp = async (on: string) => (await one<{ id: number }>(`insert into public.ic_conf_imports (source, rows_in, at) values ('ic_confirmaciones', 1, ($1::date + time '23:52') at time zone 'America/Monterrey') returning id`, [on])).id;
+    const conf = async (key: string, id: number) => db.query(`insert into public.ic_conf_events (hub_slug, sku, login, role_key, local_date, event_ts, src_key, import_id) values ('${HUB}', 'AAA111', 'x', 'aux_inv', $1, ($1::date + time '10:00') at time zone 'America/Monterrey', $2, $3)`, [day, key, id]);
+    await conf('half', await imp(day));
+    expect(await through()).toBe(before);
+    await conf('rest', await imp(await0));
+    expect(await through()).toBe(day);
+  });
+});

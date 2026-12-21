@@ -1,12 +1,12 @@
 // ic-admin: every write of the app, behind a PIN. Thin wrapper: the PIN check, permissions, validation
 // and messages live in ../_shared/admin_handler.ts (Vitest-tested); each write is one SQL transaction
-// (migrations 0008, 0009, 0011, 0013).
+// (migrations 0008, 0009, 0011, 0013, 0014).
 //
 //   POST, header `x-admin-pin` = IC_ADMIN_PIN secret, or the PIN of the hub being written
 //   Admin PIN, any hub:
 //     ping · save_draft { plan } · import_program { plan } · activate { plan_id } · close_preview / close_apply { plan_id, week, … }
 //     save_priorities { hub_slug, rules, picks } · copy_priorities { hub_slug, to }
-//     save_location_rules { hub_slug, rules } · set_hub_pin { hub_slug, pin | null }
+//     save_location_rules { hub_slug, rules } · set_hub_pin { hub_slug, pin | null } · solve_flag { hub_slug, id }
 //   Admin PIN, or the hub's own PIN:
 //     move { plan_id, slot_unit_id, day, role } (drafts only)
 //     save_schedule { hub_slug, priority_days, cold_days, freezer_days, roles }

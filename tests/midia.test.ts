@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { generate, normalize, priorityList, tierSource, type GeneratorInput, type Product, type SortingRow } from '../src/generator';
 import { buildStructure } from '../src/lib/estructura/tree';
 import { readChecks, writeChecks } from '../src/lib/midia/checks';
-import { lastWorkday, pendingFor } from '../src/lib/midia/pending';
+import { lastWorkday, pendingFor, type StockThen } from '../src/lib/midia/pending';
 import { rule, role } from './generator/helpers';
 
 const products: Product[] = [];
@@ -91,8 +91,11 @@ const slot = (day: string, r: string, ...keys: string[]) => ({
   day, week: day < '2030-01-14' ? 1 : 2, globalWeek: 1, role: r, capacity: 1, extra: false, notes: [],
   units: keys.map((unitKey) => ({ unitKey })),
 }) as unknown as Slots[number];
-const ask = (o: { slots: Slots; today: string; through?: string | null; rows?: [string, string][]; role?: string }) => pendingFor({
-  plan: { slots: o.slots }, role: o.role ?? 'aux_inv', today: o.today, workdays: [1, 2, 3, 4, 5], units: norm.units, stock,
+const ALL_DAYS = Array.from({ length: 14 }, (_, i) => `2030-01-${String(i + 7).padStart(2, '0')}`);
+// Unless a test says otherwise, every day has its file and everything had stock.
+const everything: StockThen = { days: ALL_DAYS, had: ALL_DAYS.flatMap((d) => products.map((p): [string, string] => [d, p.sku])) };
+const ask = (o: { then?: StockThen | null; flags?: Parameters<typeof pendingFor>[0]['flags']; slots: Slots; today: string; through?: string | null; rows?: [string, string][]; role?: string }) => pendingFor({
+  plan: { slots: o.slots }, role: o.role ?? 'aux_inv', today: o.today, workdays: [1, 2, 3, 4, 5], units: norm.units, stock, then: o.then === undefined ? everything : o.then, flags: o.flags,
   conf: { last_local_date: o.through === undefined ? lastWorkday(o.today, [1, 2, 3, 4, 5]) : o.through, rows: o.rows ?? [] },
 });
 const skus = (p: ReturnType<typeof pendingFor>) => (p.state === 'ok' ? p.racks.map((r) => [r.key, r.items.map((i) => i.sku)]) : p.state);
@@ -103,6 +106,22 @@ describe('Pendientes', () => {
     const p = ask({ slots: monday, today: '2030-01-08' });
     expect(skus(p)).toEqual([['XX-1', ['AAA001']], ['XX-2', ['AAA005', 'AAA004']]]);
     expect(p).toMatchObject({ total: 3, racks: [{ items: [{ where: 'nivel 1', qty: 5, unit: 'pz' }] }, {}] });
+  });
+  it('lists only what had stock the day the rack was due, and nothing without that day\'s file', () => {
+    const today = '2030-01-08';
+    expect(ask({ slots: monday, today, then: null })).toEqual({ state: 'ask', pairs: ['AAA001', 'AAA004', 'AAA005', 'AAA001'].map((s) => ['2030-01-07', s]) });
+    const arrivedLater = ask({ slots: monday, today, then: { days: ['2030-01-07'], had: [['2030-01-07', 'AAA005'], ['2030-01-08', 'AAA001']] } });
+    expect(skus(arrivedLater)).toEqual([['XX-2', ['AAA005']]]);
+    expect(arrivedLater).toMatchObject({ total: 1, noFile: [] });
+    expect(ask({ slots: monday, today, then: { days: [], had: [] } })).toEqual({ state: 'ok', total: 0, racks: [], noFile: [{ day: '2030-01-07', racks: ['XX-1', 'XX-2'] }] });
+  });
+  it('a flagged product leaves that rack, and is asked for again on the next visit once solved', () => {
+    const flag = (open: boolean) => [{ sku: 'AAA005', rack: 'XX-2', due_day: '2030-01-07', open }];
+    expect(skus(ask({ slots: monday, today: '2030-01-08', flags: flag(true) }))).toEqual([['XX-1', ['AAA001']], ['XX-2', ['AAA004']]]);
+    expect(skus(ask({ slots: monday, today: '2030-01-08', flags: flag(false) }))).toEqual([['XX-1', ['AAA001']], ['XX-2', ['AAA004']]]);
+    const again = [...monday, slot('2030-01-15', 'aux_inv', 'XX-2')];
+    expect(skus(ask({ slots: again, today: '2030-01-16', flags: flag(false) }))).toEqual([['XX-1', ['AAA001']], ['XX-2', ['AAA005', 'AAA004']]]);
+    expect(skus(ask({ slots: again, today: '2030-01-16', flags: flag(true) }))).toEqual([['XX-1', ['AAA001']], ['XX-2', ['AAA004']]]);
   });
   it('says which day each rack was due, and how many of its products are confirmed since that week', () => {
     const slots = [...monday, slot('2030-01-15', 'aux_inv', 'XX-2')];

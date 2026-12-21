@@ -1,5 +1,8 @@
 // Mi día › Pendientes (app spec, section 6, screen 2): products of a person's earlier racks with stock
 // and still not confirmed. Pure, tested. Only Retool's data counts, whoever confirmed it:
+//   * only what had stock on the day the rack was due (Jose, 2026-12-21), so a product that arrived later is
+//     never owed. That comes from that day's Registro file; without the file nothing on the rack is marked;
+//   * and that hasn't run out since. A product flagged "No está ahí" leaves the list until the next visit;
 //   * a product is pending until it has a confirmation from the Monday of the rack's latest visit on;
 //   * the list needs data up to the hub's last workday ("yesterday"; on Monday, Friday). Without it
 //     nothing is marked as missing;
@@ -29,11 +32,16 @@ export interface PendingRack {
   items: PendingItem[];
 }
 
+/** What was there on each day: ic_stock_on's answer. */
+export interface StockThen { days: string[]; had: [string, string][] }
+
 export type Pending =
+  | { state: 'ask'; pairs: [string, string][] } // [day, SKU] to look up before anything can be listed
   | { state: 'none_before' } // no earlier racks in this plan
   | { state: 'no_data' } // the hub has no confirmations
   | { state: 'stale'; through: string; expected: string }
-  | { state: 'ok'; total: number; racks: PendingRack[] };
+  /** noFile: racks with something unconfirmed whose day has no file. */
+  | { state: 'ok'; total: number; racks: PendingRack[]; noFile: { day: string; racks: string[] }[] };
 
 /** The hub's last workday before today: the day the latest data has to reach. */
 export function lastWorkday(today: string, workdays: number[]): string {
@@ -54,6 +62,9 @@ export function pendingFor(a: {
   /** Current locations, in walking order. */
   units: Unit[];
   stock: Record<string, number>;
+  /** null = not asked yet. */
+  then: StockThen | null;
+  flags?: readonly { sku: string; rack: string; due_day: string; open: boolean }[];
   conf: { last_local_date: string | null; rows: readonly (readonly [string, string, ...unknown[]])[] };
 }): Pending {
   // Every visit of a location in a week is one job, finished on its last day.
@@ -83,6 +94,11 @@ export function pendingFor(a: {
   for (const [sku, day] of a.conf.rows) if (day > (confirmed.get(sku) ?? '')) confirmed.set(sku, day);
 
   const racks: PendingRack[] = [];
+  const pairs: [string, string][] = [];
+  const noFile = new Map<string, string[]>();
+  const files = new Set(a.then?.days);
+  const had = new Set(a.then?.had.map(([day, sku]) => `${day}|${sku}`));
+  const flagged = (rack: string, day: string, sku: string) => a.flags?.some((f) => f.sku === sku && f.rack === rack && (f.open || f.due_day >= day)) ?? false;
   const listed = new Set<string>();
   const done = new Set<string>();
   for (const u of a.units) {
@@ -95,7 +111,17 @@ export function pendingFor(a: {
     const where = (k: Sku) => (inside ? innerPosition(k, u.kind === 'cold_room') : k.pos?.nivel ? `nivel ${k.pos.nivel}` : '');
     const items = u.skus.flatMap((k): PendingItem[] => {
       const qty = k.sku === null ? undefined : a.stock[k.sku];
-      if (k.sku === null || qty === undefined || qty <= 0 || listed.has(k.sku) || (confirmed.get(k.sku) ?? '') >= from) return [];
+      if (k.sku === null || qty === undefined || qty <= 0 || listed.has(k.sku) || (confirmed.get(k.sku) ?? '') >= from || flagged(base, visit.day, k.sku)) return [];
+      if (a.then === null) {
+        pairs.push([visit.day, k.sku]);
+        return [];
+      }
+      if (!files.has(visit.day)) {
+        const list = noFile.get(visit.day) ?? noFile.set(visit.day, []).get(visit.day)!;
+        if (!list.includes(base)) list.push(base);
+        return [];
+      }
+      if (!had.has(`${visit.day}|${k.sku}`)) return [];
       listed.add(k.sku);
       return [{ sku: k.sku, name: k.name, where: where(k), qty, unit: k.unit }];
     });
@@ -104,5 +130,6 @@ export function pendingFor(a: {
     const all = new Set(u.skus.flatMap((k) => (k.sku === null ? [] : [k.sku])));
     racks.push({ key: base, day: visit.day, products: all.size, confirmed: [...all].filter((s) => (confirmed.get(s) ?? '') >= from).length, items });
   }
-  return { state: 'ok', total: listed.size, racks };
+  if (pairs.length) return { state: 'ask', pairs };
+  return { state: 'ok', total: listed.size, racks, noFile: [...noFile].sort(([x], [y]) => (x < y ? -1 : 1)).map(([day, r]) => ({ day, racks: r })) };
 }

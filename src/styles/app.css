@@ -294,3 +294,10 @@ button.ic-unit:hover{background:var(--c-surface-hover);border-color:var(--c-line
 .ic-des-hub{max-width:320px}
 .ic-seg-fit button{flex:1 0 auto}
 @media (max-width:420px){.ic-seg-fit button{padding:0 5px;font-size:12px}}
+
+/* Mi día › Pendientes: "No está ahí" and the days without a file */
+.ic-prod-flag{display:flex;flex-direction:column;align-items:flex-end;gap:6px;flex-shrink:0}
+.ic-nofile{display:flex;flex-direction:column;font-size:14px}
+.ic-nofile>div{display:grid;grid-template-columns:96px minmax(0,1fr);gap:var(--s-3);padding:8px 0;border-top:1px solid var(--c-line)}
+.ic-nofile dt{color:var(--c-muted);font-weight:600;white-space:nowrap}
+.ic-nofile dd{font-weight:700}

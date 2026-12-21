@@ -203,6 +203,9 @@ export function rpcCall(a: AdminAction, actor: string): { fn: string; args: Reco
 }
 
 const SQL_ERRORS: Record<string, [number, string]> = {
+  IC_FLAG_INVALID: [400, 'No se pudo marcar este producto. Recarga la página.'],
+  IC_FLAG_LIMIT: [429, 'Hoy ya hay demasiadas marcas en este hub.'],
+  IC_FLAG_CLOSED: [409, 'Esta marca ya estaba cerrada. Recarga la página.'],
   IC_HUB_UNKNOWN: [400, 'Hub desconocido.'],
   IC_ROLE_UNKNOWN: [400, 'El plan usa un rol que el hub no tiene.'],
   IC_PLAN_NOT_FOUND: [404, 'El plan ya no existe. Recarga la página.'],

@@ -21,9 +21,10 @@ export type ConfigAction =
   | { action: 'copy_priorities'; hub_slug: string; to: string[] }
   | { action: 'save_schedule'; hub_slug: string; priority_days: number[]; cold_days: number[]; freezer_days: number[]; roles: { role: string; capacity_by_day: number[] }[] }
   | { action: 'save_location_rules'; hub_slug: string; rules: LocationRuleRow[] }
-  | { action: 'set_hub_pin'; hub_slug: string; pin: string | null };
+  | { action: 'set_hub_pin'; hub_slug: string; pin: string | null }
+  | { action: 'solve_flag'; hub_slug: string; id: number };
 
-export const CONFIG_ACTIONS = ['save_priorities', 'copy_priorities', 'save_schedule', 'save_location_rules', 'set_hub_pin'] as const;
+export const CONFIG_ACTIONS = ['save_priorities', 'copy_priorities', 'save_schedule', 'save_location_rules', 'set_hub_pin', 'solve_flag'] as const;
 export const isConfigAction = (a: unknown): a is ConfigAction['action'] => (CONFIG_ACTIONS as readonly unknown[]).includes(a);
 
 // ───────────── who may do what ─────────────
@@ -145,6 +146,8 @@ export function parseConfigRequest(b: Record<string, unknown>): ConfigAction | s
         if (b.pin !== null && (typeof b.pin !== 'string' || !PIN_RE.test(b.pin))) fail('El PIN del hub debe tener de 6 a 12 números.');
         return { action: 'set_hub_pin', hub_slug, pin: b.pin as string | null };
       }
+      case 'solve_flag':
+        return { action: 'solve_flag', hub_slug, id: int(b.id, 'Marca', 1, Number.MAX_SAFE_INTEGER) };
       default:
         return 'acción desconocida';
     }
@@ -162,5 +165,6 @@ export function configCall(a: ConfigAction, actor: string, pin: { salt: string; 
     case 'save_schedule': return { fn: 'ic_schedule_save', args: { p: { hub_slug: a.hub_slug, priority_days: a.priority_days, cold_days: a.cold_days, freezer_days: a.freezer_days, roles: a.roles }, p_actor: actor } };
     case 'save_location_rules': return { fn: 'ic_location_rules_save', args: { p: { hub_slug: a.hub_slug, rules: a.rules }, p_actor: actor } };
     case 'set_hub_pin': return { fn: 'ic_hub_pin_set', args: { p_hub: a.hub_slug, p_salt: pin?.salt ?? null, p_hash: pin?.hash ?? null, p_iterations: pin?.iterations ?? null, p_actor: actor } };
+    case 'solve_flag': return { fn: 'ic_flag_solve', args: { p_hub: a.hub_slug, p_id: a.id, p_actor: actor } };
   }
 }

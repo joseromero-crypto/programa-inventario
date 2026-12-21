@@ -10,3 +10,7 @@ verify_jwt = false
 
 [functions.ic-daily]
 verify_jwt = false
+
+# "No está ahí" from Mi día: no PIN (Jose). It can only add or undo a flag.
+[functions.ic-flag]
+verify_jwt = false

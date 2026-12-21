@@ -129,6 +129,8 @@ export const saveLocationRules = (pin: string, hub_slug: string, rules: Location
   admin<{ ok: true }>(pin, { action: 'save_location_rules', hub_slug, rules: rules.map((r) => ({ priority: r.priority, match_regex: r.match_regex, normalize_to: r.normalize_to, kind: r.kind, group_label: r.group_label, note: r.note ?? null, active: r.active, category: r.category ?? null })) });
 export const setHubPin = (pin: string, hub_slug: string, value: string | null) => admin<{ ok: true }>(pin, { action: 'set_hub_pin', hub_slug, pin: value });
 
+export const solveFlag = (pin: string, hub_slug: string, id: number) => admin<{ ok: true }>(pin, { action: 'solve_flag', hub_slug, id });
+
 /** hub_slug → when its coordinator PIN was set. Hubs without one are absent. */
 export async function fetchPinStatus(): Promise<Record<string, string>> {
   const { data, error } = await supabase.rpc('ic_hub_pin_status');

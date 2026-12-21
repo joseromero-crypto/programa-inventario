@@ -1,5 +1,5 @@
-// Administración (app spec, section 6, screen 6): hubs, the day's files, the hubs' sheets, the state of the data and Desempeño,
-// in one screen. Each tab loads the first time it opens; chosen files survive a change of tab. Datos and
+// Administración (app spec, section 6, screen 6): hubs, the day's files, the hubs' sheets, products flagged in Mi día, the state of the data and Desempeño,
+// in one screen. Each tab loads the first time it opens; chosen files survive a change of tab. Marcados, Datos and
 // Desempeño reload every time, so they show what was just uploaded. The admin PIN is asked to enter, and uploads use it.
 import { adminPin, setAdminPin } from '../lib/adminSession';
 import { checkAdminPin } from '../lib/plan/store';
@@ -8,11 +8,15 @@ import { header, pinDialog } from '../ui';
 import { renderArchivos } from './archivos';
 import { renderDatos } from './datos';
 import { renderDesempeno } from './desempeno';
+import { renderMarcados } from './marcados';
 import { renderProgramas } from './programas';
 import { ADMIN_TITLE } from './hubSwitch';
 import { renderHubsConfig } from './hubsConfig';
 
-const TABS = [['hubs', 'Hubs', renderHubsConfig], ['archivos', 'Archivos', renderArchivos], ['programas', 'Programas', renderProgramas], ['datos', 'Datos', renderDatos], ['desempeno', 'Desempeño', renderDesempeno]] as const;
+const TABS = [['hubs', 'Hubs', renderHubsConfig], ['archivos', 'Archivos', renderArchivos], ['programas', 'Programas', renderProgramas], ['marcados', 'Marcados', renderMarcados], ['datos', 'Datos', renderDatos], ['desempeno', 'Desempeño', renderDesempeno]] as const;
+
+/** Reloaded every time they open. */
+const FRESH = new Set<string>(['marcados', 'datos', 'desempeno']);
 
 export async function renderAdmin(root: HTMLElement): Promise<void> {
   if (adminPin() === null) {
@@ -42,7 +46,7 @@ export async function renderAdmin(root: HTMLElement): Promise<void> {
       b.setAttribute('aria-pressed', String(on));
       const panel = root.querySelector<HTMLElement>(`[data-panel="${tab}"]`)!;
       panel.hidden = !on;
-      if (!on || (panel.firstElementChild && tab !== 'datos' && tab !== 'desempeno')) continue;
+      if (!on || (panel.firstElementChild && !FRESH.has(tab))) continue;
       const box = document.createElement('div');
       panel.replaceChildren(box);
       void render(box);

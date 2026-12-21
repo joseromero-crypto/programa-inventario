@@ -5,19 +5,21 @@
 import type { RoleKey, Unit } from '../generator/types';
 import { LABEL_MODE, cycleDays, cycleWeekOf, dayInWeek, dayName, dayShort, dayTitle } from '../lib/dayLabel';
 import { readChecks, writeChecks } from '../lib/midia/checks';
-import { pendingFor } from '../lib/midia/pending';
+import { pendingFor, type Pending, type PendingItem, type PendingRack, type StockThen } from '../lib/midia/pending';
 import { fetchHubConfig, loadGeneratorInput, type RoleRow } from '../lib/plan/inputs';
 import { byWalk, slotTotals, unitTags, type ViewPlan } from '../lib/plan/model';
 import { fetchActivePlanHead, fetchPlan } from '../lib/plan/store';
 import { planUnits, fetchConf, type ConfData } from '../lib/seguimiento/data';
+import { addFlag, fetchFlags, undoFlag, type Flag } from '../lib/flags';
 import { syncServerNow } from '../lib/sources/clock';
 import { NoSortingError } from '../lib/sources/sorting';
+import { fetchStockOn } from '../lib/sources/stock';
 import { addDays, formatShortDay, isoWeekday } from '../lib/time';
 import type { HubRef } from '../router';
 import { errorBox, esc, fmtInt, header, toast } from '../ui';
 import { qtyText } from './estructura';
 
-interface Sources { units: Unit[]; stock: Record<string, number>; stockDate: string | null; conf: ConfData }
+interface Sources { flags: Flag[]; units: Unit[]; stock: Record<string, number>; stockDate: string | null; conf: ConfData }
 
 interface State {
   hub: HubRef;
@@ -31,6 +33,10 @@ interface State {
   done: Set<number>;
   /** What Pendientes needs. null while it loads. */
   src: Sources | Error | null;
+  /** What had stock on the days each person's racks were due, once asked. */
+  then: Map<RoleKey, StockThen | Error>;
+  /** Racks left open in Pendientes, so a flag doesn't close them. */
+  openRacks: Set<string>;
 }
 
 const MAX_CONF_DAYS = 70; // what ic_conf_for_plan returns in one call
@@ -59,6 +65,8 @@ export async function renderMiDia(root: HTMLElement, hub: HubRef): Promise<void>
       role: null,
       done: readChecks(localStorageOrNone(), hub.hub_slug, head.id),
       src: null,
+      then: new Map(),
+      openRacks: new Set(),
     };
     wire(box, st);
     paint(box, st);
@@ -82,9 +90,9 @@ async function loadSources(st: State): Promise<Sources> {
   const from = st.plan.cycleStart;
   const limit = addDays(from, MAX_CONF_DAYS);
   const to = st.today < from ? from : st.today > limit ? limit : st.today;
-  const [loaded, conf] = await Promise.all([loadGeneratorInput(st.hub.hub_slug), fetchConf(st.hub.hub_slug, from, to)]);
+  const [loaded, conf, flags] = await Promise.all([loadGeneratorInput(st.hub.hub_slug), fetchConf(st.hub.hub_slug, from, to), fetchFlags(st.hub.hub_slug)]);
   if (loaded.counts.sorting === 0) throw new NoSortingError();
-  return { units: planUnits(loaded, st.plan), stock: loaded.input.stock, stockDate: loaded.stockDate, conf };
+  return { flags, units: planUnits(loaded, st.plan), stock: loaded.input.stock, stockDate: loaded.stockDate, conf };
 }
 
 const label = (st: State) => st.roles.find((r) => r.role_key === st.role)?.label ?? st.role ?? '';
@@ -160,29 +168,74 @@ const marked = (st: State) => {
 function paintPending(box: HTMLElement, st: State): void {
   const el = box.querySelector<HTMLElement>('#pend');
   if (!el || !st.role) return;
-  el.innerHTML = `<h2 class="c-h2">Pendientes</h2>${pendingBody(st, st.role)}`;
+  const role = st.role;
+  const p = pendingOf(st, role);
+  el.innerHTML = `<h2 class="c-h2">Pendientes</h2>${pendingBody(st, p)}${flaggedCard(st, role)}`;
+  el.querySelectorAll<HTMLDetailsElement>('[data-rack]').forEach((d) => d.addEventListener('toggle', () => {
+    if (d.open) st.openRacks.add(d.dataset.rack!);
+    else st.openRacks.delete(d.dataset.rack!);
+  }));
+  if (p && p.state === 'ask' && !st.then.has(role)) {
+    void fetchStockOn(st.hub.hub_slug, p.pairs).catch((e: Error) => e).then((r) => {
+      st.then.set(role, r);
+      if (box.isConnected && st.role === role) paintPending(box, st);
+    });
+  }
 }
 
-function pendingBody(st: State, role: RoleKey): string {
+function pendingOf(st: State, role: RoleKey): Pending | null {
   const src = st.src;
-  if (src === null) return '<p class="c-help">Leyendo las confirmaciones…</p><div class="c-skeleton" style="height:90px"></div>';
+  if (src === null || src instanceof Error) return null;
+  const then = st.then.get(role);
+  return pendingFor({
+    plan: st.plan, role, today: st.today, workdays: st.workdays, units: src.units, stock: src.stock, conf: src.conf, flags: src.flags,
+    then: then === undefined || then instanceof Error ? null : then,
+  });
+}
+
+const LOADING = '<p class="c-help">Leyendo las confirmaciones…</p><div class="c-skeleton" style="height:90px"></div>';
+
+/** What this person said isn't there and nobody has fixed yet. */
+function flaggedCard(st: State, role: RoleKey): string {
+  if (st.src === null || st.src instanceof Error) return '';
+  const mine = st.src.flags.filter((f) => f.open && f.role === role);
+  if (!mine.length) return '';
+  return `
+    <h3 class="ic-subhead">Marcados como «No está ahí» <span class="ic-muted">${fmtInt(mine.length)}</span></h3>
+    <div class="c-card ic-card"><ul class="ic-prods">${mine.map((f) => `
+      <li><span class="ic-pick-name">${esc(f.name)}<span class="ic-when">${esc([f.rack, f.place, f.sku].filter(Boolean).join(' · '))}</span></span>
+        <button class="c-btn c-btn--ghost c-btn--sm" data-undo="${f.id}">Deshacer</button></li>`).join('')}</ul></div>
+    <p class="c-help">Ya no están en tus pendientes. Administración revisa si está mal el inventario o la posición.</p>`;
+}
+
+function pendingBody(st: State, p: Pending | null): string {
+  const src = st.src;
+  if (src === null) return LOADING;
   if (src instanceof NoSortingError) return `<div class="c-empty">${esc(st.hub.display_name)} todavía no tiene sorting: no se sabe qué productos van en cada estante.</div>`;
   if (src instanceof Error) return errorBox('No se pudieron cargar los pendientes', src.message);
-  const p = pendingFor({ plan: st.plan, role, today: st.today, workdays: st.workdays, units: src.units, stock: src.stock, conf: src.conf });
+  if (p === null) return LOADING;
   switch (p.state) {
+    case 'ask': {
+      const then = st.role && st.then.get(st.role);
+      return then instanceof Error ? errorBox('No se pudieron cargar los pendientes', then.message) : LOADING;
+    }
     case 'none_before': return '<div class="c-empty">Todavía no hay estantes de días anteriores.</div>';
     case 'no_data': return '<div class="c-empty">Todavía no hay confirmaciones de este hub. Sin ellas no se marca nada como faltante.</div>';
     case 'stale': return `<section class="c-card c-card--outline ic-card"><b>Faltan los datos de ${isYesterday(st, p.expected) ? 'ayer' : esc(dayName(p.expected, st.plan))}</b><p class="c-help">Las confirmaciones llegan hasta: ${esc(dayName(p.through, st.plan))}. Mientras no lleguen las demás, no se marca nada como faltante.</p></section>`;
     case 'ok': {
-      if (p.total === 0) return '<div class="c-empty">Nada pendiente de tus días anteriores.</div>';
+      const noFile = p.noFile.length ? `
+        <section class="c-card c-card--outline ic-card"><b>Días sin archivo de inventario</b>
+          <p class="c-help">Sin el archivo de ese día no se sabe qué había, así que en estos estantes no se marca nada como pendiente.</p>
+          <dl class="ic-nofile">${p.noFile.map((d) => `<div><dt>${esc(dayShort(d.day, st.plan))}</dt><dd>${d.racks.map((r) => `<span class="ic-nowrap">${esc(r)}</span>`).join(', ')}</dd></div>`).join('')}</dl></section>` : '';
+      if (p.total === 0) return noFile || '<div class="c-empty">Nada pendiente de tus días anteriores.</div>';
       return `
-        <p class="c-help"><b class="c-num">${fmtInt(p.total)}</b> ${p.total === 1 ? 'producto con stock sigue' : 'productos con stock siguen'} sin confirmar en tus estantes de días anteriores. ${p.total === 1 ? 'Sale' : 'Salen'} de aquí cuando Retool los muestre confirmados. Si no está en su lugar, corrige su posición en la app de sorting.</p>
+        <p class="c-help"><b class="c-num">${fmtInt(p.total)}</b> ${p.total === 1 ? 'producto tenía stock el día que tocaba y sigue' : 'productos tenían stock el día que tocaban y siguen'} sin confirmar. ${p.total === 1 ? 'Sale' : 'Salen'} de aquí cuando Retool los muestre confirmados. Si vas al estante y no lo encuentras, toca «No está ahí».</p>
         <div class="c-card ic-card">${p.racks.map((r) => `
-          <details class="ic-exc">
+          <details class="ic-exc" data-rack="${esc(r.key)}"${st.openRacks.has(r.key) ? ' open' : ''}>
             <summary><span class="ic-pend-rack"><span class="ic-nowrap">${esc(r.key)}</span><span class="ic-when">Tocaba: ${esc(dayShort(r.day, st.plan))} · ${fmtInt(r.confirmed)} de ${fmtInt(r.products)} confirmados</span></span><span class="c-tag c-num">${fmtInt(r.items.length)} ${r.items.length === 1 ? 'producto' : 'productos'}</span></summary>
-            <ul class="ic-prods">${r.items.map((i) => `<li><span class="ic-pick-name">${esc(i.name)}<span class="ic-when">${esc([i.where || 'sin nivel', i.sku].join(' · '))}</span></span><b class="c-num ic-nowrap">${esc(qtyText(i.qty, i.unit))}</b></li>`).join('')}</ul>
+            <ul class="ic-prods">${r.items.map((i) => `<li><span class="ic-pick-name">${esc(i.name)}<span class="ic-when">${esc([i.where || 'sin nivel', i.sku].join(' · '))}</span></span><span class="ic-prod-flag"><b class="c-num ic-nowrap">${esc(qtyText(i.qty, i.unit))}</b><button class="c-btn c-btn--outline c-btn--sm" data-flag="${esc(i.sku)}" data-flag-rack="${esc(r.key)}" aria-label="${esc(`No está ahí: ${i.name}`)}">No está ahí</button></span></li>`).join('')}</ul>
           </details>`).join('')}</div>
-        <p class="c-help">${src.stockDate ? `La cantidad es el stock del ${esc(formatShortDay(src.stockDate))}.` : 'La cantidad es la última confirmada.'} Los productos sin una cantidad conocida no aparecen.</p>`;
+        <p class="c-help">${src.stockDate ? `La cantidad es el stock del ${esc(formatShortDay(src.stockDate))}.` : 'La cantidad es la última confirmada.'}</p>${noFile}`;
     }
   }
 }
@@ -195,7 +248,9 @@ function wire(box: HTMLElement, st: State): void {
   box.addEventListener('click', (e) => {
     const b = (e.target as Element).closest<HTMLButtonElement>('button');
     if (!b) return;
-    const { role, week, day, check } = b.dataset;
+    const { role, week, day, check, flag, flagRack, undo } = b.dataset;
+    if (flag && flagRack) return void onFlag(box, st, b, flag, flagRack);
+    if (undo) return void onUndo(box, st, b, Number(undo));
     if (check !== undefined) return onCheck(box, st, b);
     if (role) st.role = role as RoleKey;
     else if (day) st.day = day;
@@ -213,6 +268,43 @@ function wire(box: HTMLElement, st: State): void {
     st.day = t.value;
     paint(box, st);
   });
+}
+
+async function onFlag(box: HTMLElement, st: State, b: HTMLButtonElement, sku: string, rack: string): Promise<void> {
+  const role = st.role;
+  const src = st.src;
+  if (!role || !src || src instanceof Error) return;
+  const p = pendingOf(st, role);
+  const r: PendingRack | undefined = p?.state === 'ok' ? p.racks.find((x) => x.key === rack) : undefined;
+  const i: PendingItem | undefined = r?.items.find((x) => x.sku === sku);
+  if (!r || !i) return;
+  b.disabled = true;
+  const f = { hub_slug: st.hub.hub_slug, sku, rack, place: i.where, qty: i.qty, role, due_day: r.day };
+  try {
+    const { id } = await addFlag(f);
+    src.flags.unshift({ ...f, id, name: i.name, created_at: new Date().toISOString(), open: true });
+    if (box.isConnected) paintPending(box, st);
+    toast('Marcado: no está ahí');
+  } catch (e) {
+    b.disabled = false;
+    toast((e as Error).message);
+  }
+}
+
+async function onUndo(box: HTMLElement, st: State, b: HTMLButtonElement, id: number): Promise<void> {
+  const src = st.src;
+  if (!src || src instanceof Error) return;
+  b.disabled = true;
+  try {
+    await undoFlag(st.hub.hub_slug, id);
+    src.flags = src.flags.filter((f) => f.id !== id);
+    // It may not have been among the products asked about.
+    st.then.clear();
+    if (box.isConnected) paintPending(box, st);
+  } catch (e) {
+    b.disabled = false;
+    toast((e as Error).message);
+  }
 }
 
 function onCheck(box: HTMLElement, st: State, b: HTMLButtonElement): void {
