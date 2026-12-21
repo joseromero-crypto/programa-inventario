@@ -11,12 +11,17 @@ He will say when the data is correct; drafts are generated then.
 ## 2026-12-21 — daily files automated, "¿Nada que hacer?", Productos a revisar
 **Live:** migrations 0014 and 0015, `ic-admin` and `ic-flag` (2026-12-21, at Jose's request). "No está ahí" was saved, reloaded and undone live in Cumbres.
 Not tried live, they need the admin PIN: "Resuelto" and "Editar plan activo". **Left for Jose:** push.
-The task `registro-inventario-diario` runs Monday to Saturday at 7:30 on Jose's computer (app open, Chrome signed in to Retool).
+The task `registro-inventario-diario` runs every day at 7:30 (weekends too: Jose) on Jose's computer (app open, Chrome signed in to Retool).
 - **The daily file loads without the upload screen:** `scripts/registros.mjs` (`pendientes`, `subir <hub> <day>`) and the task prompt in
   `docs/registro-diario-tarea.md`: Claude in Chrome sets Retool's filters and downloads; the script picks the file, sends it to `ic-daily` with the ingest secret
   and keeps it in `~/Downloads/registros-inventario/<day>/`. It never confirms a doubt (409): that goes to Archivos.
 - **Retool's "Registro de inventario" takes past dates**, with the same stock and confirmations as a file downloaded that week (compared with Cumbres Dec 17,
-  4,920 products). So missing days are recovered: the task goes back to Dec 7, newest first, 21 files a run.
+  4,920 products). So missing days are recovered: the task goes back to Dec 7, newest first, 35 files a run.
+- **Days nobody confirmed** (weekends) can't prove hub or day by logins: the script accepts them only when the stock matches that hub's previous file
+  far better than any other hub's (83% vs 15% at most, measured). Otherwise a person uploads it. A failed run sends Jose a Slack DM.
+- **If the Sheet and the file differ:** the same confirmation (hub, SKU, second) is stored once, whichever came first; one that only one route has is
+  added; stock comes only from the file. Dec 18: all 3,363 of the files' confirmations had already come through the Sheet.
+- Local CSVs are deleted after 14 days (the originals stay in the bucket `ic-registros`).
 - **Loaded live:** Dec 18 for the 7 hubs. All their confirmations were already there from the Sheet (0 new), so both routes agree. The Sheet stays as the backup.
 - **"¿Nada que hacer?"** in Mi día (Jose): products with no stock the day their rack was due that have stock now. Optional, never counted as pending.
 - Administración › Marcados is now **Productos a revisar** (`src/pages/revisar.ts`): a flag can be a wrong position or false inventory in Retool.

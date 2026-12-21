@@ -7,9 +7,11 @@
 // `subir` takes the newest "table-data*.csv" of Downloads, only if it is under 3 minutes old, moves it to
 // ~/Downloads/registros-inventario/<day>/<hub>.csv and sends it. "<hub>.ok" next to it = loaded. If sending
 // failed, running it again reuses the moved file. The server checks hub, day and columns; when it has a
-// doubt (409) a person has to answer it in Administración › Archivos: this never confirms on its own, and
-// leaves "<hub>.revisar" so it isn't tried again.
-import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, statSync, writeFileSync } from 'node:fs';
+// doubt (409) a person answers it in Administración › Archivos, and "<hub>.revisar" stops it being tried again.
+// One exception: a day nobody confirmed (weekends) can't prove its hub or its day by logins. Then the file's stock
+// has to match that hub's latest loaded file far better than any other hub's (`sameHub`), or it waits for a person.
+// The CSVs stay 14 days: the originals are also in the private bucket ic-registros.
+import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -18,6 +20,7 @@ const ROOT = join(import.meta.dirname, '..');
 const DOWNLOADS = join(homedir(), 'Downloads');
 const DIR = join(DOWNLOADS, 'registros-inventario');
 const LOOK_BACK = 21; // days
+const KEEP_DAYS = 14;
 const START = '2026-12-07'; // Semana 1 of the hubs' programs: nothing before it is used
 const FRESH_MS = 3 * 60_000;
 
@@ -25,11 +28,11 @@ const isDay = (d) => /^\d{4}-\d{2}-\d{2}$/.test(d ?? '') && !Number.isNaN(Date.p
 const addDays = (d, n) => new Date(Date.parse(`${d}T12:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
 const weekday = (d) => new Date(`${d}T12:00:00Z`).getUTCDay() || 7;
 
-/** Every workday from `from` to yesterday whose file isn't loaded. Pure. */
+/** Every day from `from` to yesterday whose file isn't loaded, newest first. Weekends too (Jose). Pure. */
 export function missing(hubs, from, today, loaded) {
   const out = [];
   for (let d = addDays(today, -1); d >= from; d = addDays(d, -1)) {
-    for (const h of hubs) if (h.workdays.includes(weekday(d)) && !loaded(h.hub_slug, d)) out.push({ hub: h.hub_slug, name: h.display_name, day: d });
+    for (const h of hubs) if (!loaded(h.hub_slug, d)) out.push({ hub: h.hub_slug, name: h.display_name, day: d });
   }
   return out;
 }
@@ -38,6 +41,81 @@ export function missing(hubs, from, today, loaded) {
 export function justDownloaded(files, now) {
   const f = files.filter((x) => /^table-data.*\.csv$/.test(x.name)).sort((a, b) => b.at - a.at)[0];
   return f && now - f.at < FRESH_MS ? f.name : null;
+}
+
+/** sku → "Final [AUTO]" of a Registro CSV. */
+export function stockOf(csv) {
+  const [head, ...rows] = parseCsv(csv);
+  const s = head.findIndex((h) => h.replace(/^\uFEFF/, '').trim() === 'sku');
+  const q = head.findIndex((h) => h.trim() === 'Final [AUTO]');
+  return new Map(rows.filter((r) => r[s]).map((r) => [r[s].trim(), (r[q] ?? '').trim() || '0']));
+}
+
+/** Share of the products with stock in either file that have the same stock in both. */
+export function likeness(a, b) {
+  let n = 0;
+  let same = 0;
+  for (const [sku, q] of a) {
+    const r = b.get(sku);
+    if (r === undefined || (q === '0' && r === '0')) continue;
+    n++;
+    if (q === r) same++;
+  }
+  return n ? same / n : 0;
+}
+
+/** Is it `hub`'s file? refs: hub → its latest loaded stock. Its own has to be 0.5+ and 0.3 above every other. Pure.
+ *  Measured 2026-12-21: Cumbres Dec 17 vs Dec 18 = 0.83; vs the other six hubs' Dec 18 = 0.06–0.15. */
+export function sameHub(stock, hub, refs) {
+  const own = refs.get(hub);
+  if (!own) return { ok: false, why: 'no hay un archivo anterior del hub para comparar' };
+  const mine = likeness(stock, own);
+  const best = Math.max(0, ...[...refs].filter(([h]) => h !== hub).map(([, r]) => likeness(stock, r)));
+  return { ok: mine >= 0.5 && mine - best >= 0.3, why: `stock igual al de su último archivo en ${Math.round(mine * 100)}%, al de otro hub en ${Math.round(best * 100)}% como máximo` };
+}
+
+/** Minimal CSV reader (quotes, commas and line breaks inside quotes). */
+function parseCsv(s) {
+  const rows = [[]];
+  let f = '';
+  let q = false;
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i];
+    if (q) {
+      if (c === '"' && s[i + 1] === '"') { f += '"'; i++; } else if (c === '"') q = false; else f += c;
+    } else if (c === '"') q = true;
+    else if (c === ',') { rows.at(-1).push(f); f = ''; }
+    else if (c === '\n' || c === '\r') {
+      if (c === '\r' && s[i + 1] === '\n') i++;
+      rows.at(-1).push(f); f = ''; rows.push([]);
+    } else f += c;
+  }
+  rows.at(-1).push(f);
+  return rows.filter((r) => r.length > 1 || r[0] !== '');
+}
+
+/** Each hub's latest loaded file before `day`, within a week. */
+function references(day) {
+  const refs = new Map();
+  for (let i = 1; i <= 7; i++) {
+    const d = addDays(day, -i);
+    if (!existsSync(join(DIR, d))) continue;
+    for (const f of readdirSync(join(DIR, d))) {
+      const hub = f.replace(/\.csv$/, '');
+      if (f.endsWith('.csv') && !refs.has(hub) && existsSync(join(DIR, d, `${hub}.ok`))) refs.set(hub, stockOf(readFileSync(join(DIR, d, f), 'utf8')));
+    }
+  }
+  return refs;
+}
+
+/** Loaded files older than KEEP_DAYS lose their CSV; the .ok stays so they aren't asked for again. */
+function prune() {
+  if (!existsSync(DIR)) return;
+  const limit = addDays(today(), -KEEP_DAYS);
+  for (const d of readdirSync(DIR)) {
+    if (!isDay(d) || d >= limit) continue;
+    for (const f of readdirSync(join(DIR, d))) if (f.endsWith('.csv') && existsSync(join(DIR, d, f.replace(/csv$/, 'ok')))) rmSync(join(DIR, d, f));
+  }
 }
 
 function env(file, key) {
@@ -69,17 +147,29 @@ async function subir(hub, day) {
     mkdirSync(join(DIR, day), { recursive: true });
     renameSync(join(DOWNLOADS, name), to);
   } else if (!existsSync(to)) throw new Error('No hay un CSV recién descargado: la descarga no ocurrió.');
-  const res = await fetch(`${env('.env.local', 'VITE_SUPABASE_URL')}/functions/v1/ic-daily?hub=${hub}&date=${day}`, {
-    method: 'POST', headers: { 'content-type': 'text/csv', 'x-ingest-secret': env('.env.secrets.local', 'INGEST_SECRET') }, body: readFileSync(to), signal: AbortSignal.timeout(90_000),
-  });
-  const data = await res.json().catch(() => ({}));
+  const send = async (confirm) => {
+    const res = await fetch(`${env('.env.local', 'VITE_SUPABASE_URL')}/functions/v1/ic-daily?hub=${hub}&date=${day}${confirm ? `&confirm=${confirm}` : ''}`, {
+      method: 'POST', headers: { 'content-type': 'text/csv', 'x-ingest-secret': env('.env.secrets.local', 'INGEST_SECRET') }, body: readFileSync(to), signal: AbortSignal.timeout(90_000),
+    });
+    return [res, await res.json().catch(() => ({}))];
+  };
+  let [res, data] = await send(null);
+  let how = '';
+  if (res.status === 409 && Array.isArray(data.confirm) && data.confirm.every((c) => c === 'hub' || c === 'date')) {
+    const check = sameHub(stockOf(readFileSync(to, 'utf8')), hub, references(day));
+    if (check.ok) {
+      [res, data] = await send(data.confirm.join(','));
+      how = ` (sin confirmaciones; hub reconocido por su stock: ${check.why})`;
+    } else data.error = `${data.error} No se pudo comprobar por el stock: ${check.why}.`;
+  }
   if (res.status === 409) {
     writeFileSync(to.replace(/csv$/, 'revisar'), `${data.error}\n`);
     throw new Error(`REVISAR A MANO ${hub} ${day}: ${data.error} Archivo: ${to}`);
   }
   if (!res.ok) throw new Error(`RECHAZADO ${hub} ${day} (${res.status}): ${data.error ?? 'sin detalle'}`);
   writeFileSync(to.replace(/csv$/, 'ok'), `${JSON.stringify(data)}\n`);
-  console.log(`CARGADO ${hub} ${day}: ${JSON.stringify(data)}`);
+  console.log(`CARGADO ${hub} ${day}${how}: ${JSON.stringify(data)}`);
+  prune();
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
