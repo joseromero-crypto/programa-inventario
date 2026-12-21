@@ -8,6 +8,20 @@ The sorting isn't final. Build the skeleton: the app must work from whatever dat
 coverage table and suggested move in these notes and in the spec is provisional: don't design for it, report it or ask Jose to act on it.
 He will say when the data is correct; drafts are generated then.
 
+## 2026-12-21 — Jose's first test of the screens: fixes
+No migration or deploy: only screens. The shared `seguimiento.ts` got an optional field (`Visit.until`) that `ic-admin` doesn't use. **Left for Jose:** push.
+- **Seguimiento says done or not** (Jose): "Hecho", "No hecho", or still to come. Anyone's confirmations count; after its day it's "Hecho*".
+  A visit can be done late until the location's next planned week (`outcomeOf`, `final` in `src/lib/seguimiento/data.ts`). It is "No hecho" as soon as its
+  day passed and its data arrived. "Tarde" and "Otro rol" stay only in Desempeño, with the 2-workday window (`result`).
+- Shelf cards are light teal (done), light red (not done) or white (to come); with several visits each one has its color. Por día keeps the black tag.
+- Pendientes shows only what each person missed, under its day. The list of SKUs never confirmed is gone (Jose), and `neverConfirmed` with it.
+- **Mi día** always opens on today, also when the hub doesn't work that day (Contry on Monday). Each pending rack says "Tocaba: S1 miércoles · 10 de 18 confirmados".
+- **Plan:** "Total de la semana" column per person: SKUs and expected with stock.
+- **Known, not solved:** Mi día's Pendientes compares with the latest stock, not the stock of the day the rack was due, so a product that arrived
+  later shows as pending. Jose wants only what was available that day. It needs each day's file (`ic_stock_missed`); only Cumbres Dec 17 is loaded.
+- **Idea to agree with Jose:** a "No está ahí" button per pending product: flags it (inventory or sorting is wrong), takes it off the list, and the
+  sorting app shows it as top priority. Needs a table, a way to write without a PIN, and the sorting app reading it.
+
 ## 2026-12-21 — the hubs' sheets are the active plans (live)
 **Migration 0013 is applied, `ic-admin` is deployed, and the seven programs are imported on `armado-ch` (2026-12-21, at Jose's request).** Plans 3–9,
 sent with the CLI calling `ic_plan_import` (no PIN; log actor `claude-code`). Contry's draft (plan 2) is unchanged. Checked live in all seven hubs.

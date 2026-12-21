@@ -5,14 +5,14 @@
 import { generate, normalize, rankHighRotation, tierSource, unitComparator } from '../../generator';
 import type { Normalized } from '../../generator/normalize';
 import type { Unit } from '../../generator/types';
-import { cycleCoverage, matchVisits, neverConfirmed, type ConfRow, type Coverage, type MatchConfig, type VisitResult, type Who } from '../../../supabase/functions/_shared/seguimiento';
+import { addWorkdays, cycleCoverage, isVisited, matchVisits, type ConfRow, type Coverage, type MatchConfig, type Visit, type VisitResult, type Who } from '../../../supabase/functions/_shared/seguimiento';
 import type { CurrentRow } from '../../../supabase/functions/_shared/close_admin';
 import { loadGeneratorInput, type LoadedInput, type RoleRow } from '../plan/inputs';
 import { isSheetPlan, type ViewPlan, type ViewSlot, type ViewUnit } from '../plan/model';
 import { planLocations } from '../plan/levels';
 import { fetchPlan, fetchPlanHeads } from '../plan/store';
 import { supabase } from '../supabase';
-import { addDays } from '../time';
+import { addDays, mondayOf } from '../time';
 
 export interface Thresholds {
   done_ratio: number;
@@ -32,8 +32,25 @@ export interface ConfData {
 export interface TrackedVisit {
   slot: ViewSlot;
   unit: ViewUnit;
+  /** Judged within the late window: what Desempeño measures. */
   result: VisitResult;
+  /** Judged up to the location's next visit: what Seguimiento shows. */
+  final: VisitResult;
 }
+
+/** Seguimiento's answer for a visit: done or not, whoever did it and however late.
+ *  missed = its day passed, the data covers it and it isn't done.
+ *  todo = today or later, or a day whose confirmations haven't arrived. gone = not in the sorting. */
+export type Outcome = 'done' | 'missed' | 'todo' | 'gone';
+
+export function outcomeOf(v: TrackedVisit, t: Pick<Tracking, 'today' | 'dataThrough'>): Outcome {
+  if (v.final.removed) return 'gone';
+  if (isVisited(v.final.status)) return 'done';
+  return v.slot.day < t.today && t.dataThrough !== null && v.slot.day <= t.dataThrough ? 'missed' : 'todo';
+}
+
+/** Done after its day: shown with an asterisk. */
+export const doneAfter = (v: TrackedVisit) => v.final.doneOn !== null && v.final.doneOn > v.slot.day;
 
 /** A location of the hub, with every planned visit of the cycle. */
 export interface TrackedUnit {
@@ -58,7 +75,6 @@ export interface Tracking {
   visits: TrackedVisit[];
   units: TrackedUnit[];
   coverage: Coverage;
-  never: Map<string, string[]>;
   thresholds: Thresholds;
 }
 
@@ -71,6 +87,14 @@ function groupOf(u: Pick<Unit, 'kind' | 'aisle'>): string {
   if (u.kind === 'cold_room') return GROUP_COLD;
   if (u.kind === 'unidentified') return GROUP_UNIDENTIFIED;
   return u.aisle;
+}
+
+/** A visit can be done late until the location's next week comes, and never less than the late window. */
+function lastDayFor(v: Visit, all: Visit[], cycleEnd: string, cfg: MatchConfig): string {
+  const next = all.filter((x) => x.unitKey === v.unitKey && x.week > v.week).map((x) => x.day).sort()[0];
+  const end = next === undefined ? cycleEnd : addDays(mondayOf(next), -1);
+  const late = addWorkdays(v.day, cfg.lateWindowDays, cfg.workdays);
+  return end > late ? end : late;
 }
 
 export function buildTracking(a: {
@@ -89,8 +113,10 @@ export function buildTracking(a: {
   const cfg: MatchConfig = { doneRatio: Number(thresholds.done_ratio), lateWindowDays: thresholds.late_window_days, workdays: thresholds.workdays, today: a.today, dataThrough: conf.last_local_date };
 
   const pairs = plan.slots.flatMap((slot) => slot.units.map((unit, i) => ({ slot, unit, id: unit.id ?? `${slot.day}|${slot.role}|${slot.extra}|${i}` })));
-  const results = matchVisits(pairs.map((p) => ({ id: p.id, day: p.slot.day, week: p.slot.week, role: p.slot.role, unitKey: p.unit.unitKey, positiveEst: p.unit.positiveEst })), unitSkus, conf.rows, who, cfg);
-  const visits: TrackedVisit[] = pairs.map((p) => ({ slot: p.slot, unit: p.unit, result: results.get(p.id)! }));
+  const asked: Visit[] = pairs.map((p) => ({ id: p.id, day: p.slot.day, week: p.slot.week, role: p.slot.role, unitKey: p.unit.unitKey, positiveEst: p.unit.positiveEst }));
+  const results = matchVisits(asked, unitSkus, conf.rows, who, cfg);
+  const finals = matchVisits(asked.map((v) => ({ ...v, until: lastDayFor(v, asked, cycleEnd, cfg) })), unitSkus, conf.rows, who, cfg);
+  const visits: TrackedVisit[] = pairs.map((p) => ({ slot: p.slot, unit: p.unit, result: results.get(p.id)!, final: finals.get(p.id)! }));
 
   const cmp = unitComparator(a.walkingOrder);
   const ranked = [...a.units].sort(cmp);
@@ -121,7 +147,6 @@ export function buildTracking(a: {
     visits,
     units: [...byKey.values()].sort((x, y) => x.rank - y.rank),
     coverage: cycleCoverage(unitSkus, conf.rows, plan.cycleStart, to),
-    never: neverConfirmed(unitSkus, conf.rows, plan.cycleStart, to),
     thresholds,
   };
 }

@@ -22,6 +22,8 @@ export interface Visit {
   role: string;
   unitKey: string;
   positiveEst: number;
+  /** Last day that counts, instead of late_window_days after the visit. */
+  until?: string;
 }
 
 /** A person as the app may show them: a role, plus a name only for coordinators (role 'extra'). */
@@ -109,7 +111,7 @@ const nth = (dates: string[], n: number): string | null => {
 export function matchVisit(v: Visit, unitSkus: string[] | undefined, bySku: Map<string, ConfRow[]>, who: Who[], cfg: MatchConfig): VisitResult {
   const skus = unitSkus ?? [];
   const from = mondayOf(v.day);
-  const lateEnd = addWorkdays(v.day, cfg.lateWindowDays, cfg.workdays);
+  const lateEnd = v.until ?? addWorkdays(v.day, cfg.lateWindowDays, cfg.workdays);
   const target = targetFor(v.positiveEst, skus.length, cfg.doneRatio);
 
   const roleFirst: string[] = []; // first day the assigned role confirmed each SKU
@@ -210,16 +212,4 @@ export function cycleCoverage(unitSkus: Map<string, string[]>, rows: ConfRow[], 
   let hit = 0;
   for (const s of all) if (confirmed.has(s)) hit++;
   return { records: inCycle.length, confirmed: confirmed.size, inSorting: all.size, confirmedInSorting: hit };
-}
-
-/** SKUs of each location not confirmed by anyone in [from, to]. Locations with none left are omitted. */
-export function neverConfirmed(unitSkus: Map<string, string[]>, rows: ConfRow[], from: string, to: string): Map<string, string[]> {
-  const confirmed = new Set(rows.filter((r) => r[1] >= from && r[1] <= to).map((r) => r[0]));
-  const out = new Map<string, string[]>();
-  for (const [key, skus] of unitSkus) {
-    if (COLD_HALF.test(key) && !key.endsWith('1')) continue; // listed once, under the first half
-    const left = skus.filter((s) => !confirmed.has(s));
-    if (left.length) out.set(key, left);
-  }
-  return out;
 }

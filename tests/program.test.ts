@@ -5,7 +5,7 @@ import type { Product, Role, SortingRow } from '../src/generator/types';
 import { levelOf, planLocations } from '../src/lib/plan/levels';
 import { viewFromPayload } from '../src/lib/plan/model';
 import { levelIn, parseProgram, programPlan, PROGRAM_TABS } from '../src/lib/plan/program';
-import { buildTracking } from '../src/lib/seguimiento/data';
+import { buildTracking, doneAfter, outcomeOf } from '../src/lib/seguimiento/data';
 import { readXlsx, type Cells } from '../src/lib/xlsx';
 import { parseAdminRequest } from '../supabase/functions/_shared/plan_admin';
 
@@ -125,6 +125,48 @@ describe('the plan of a sheet', () => {
     expect(status('CARNES2')[0]).toBe('done');
     expect(status('E-5 (sin nivel asignado)')).toEqual([]);
     expect(t.units.find((u) => u.key === 'X9')!.inSorting).toBe(false);
+  });
+});
+
+describe('Seguimiento: done or not', () => {
+  const track = (rows: [string, string, number, string][], through = '2026-12-18', today = '2026-12-21') => {
+    const plan = { ...viewFromPayload(build().payload), status: 'active' as const };
+    return buildTracking({
+      plan, roles: [], walkingOrder: [], today, thresholds: { done_ratio: 0.8, late_window_days: 2, moved_threshold: 3, workdays: [1, 2, 3, 4, 5] },
+      units: planLocations(norm, plan.slots.flatMap((s) => s.units.map((u) => u.unitKey)), 'positive'),
+      conf: { last_event_ts: null, last_local_date: through, last_import_at: null, who: [['lider_am', null], ['aux_inv', null]], rows },
+    });
+  };
+  // E-5 nivel 1 is lider_am's on Dec 8, once in the cycle.
+  const level1 = (t: ReturnType<typeof track>) => {
+    const v = t.units.find((u) => u.key === 'E-5 nivel 1')!.visits[0]!;
+    return [outcomeOf(v, t), doneAfter(v)];
+  };
+  it('counts whoever did it, and doing it later only adds the asterisk', () => {
+    expect(level1(track([['S05', '2026-12-08', 1, '09:00'], ['S06', '2026-12-08', 1, '09:05']]))).toEqual(['done', false]);
+    const late = track([['S05', '2026-12-17', 0, '09:00'], ['S06', '2026-12-17', 0, '09:05']]);
+    expect(level1(late)).toEqual(['done', true]);
+    expect(late.units.find((u) => u.key === 'E-5 nivel 1')!.visits[0]!.result.status).toBe('overdue'); // Desempeño keeps its window
+  });
+  it('is missed once its day passed and its data arrived, never before', () => {
+    expect(level1(track([]))).toEqual(['missed', false]);
+    expect(level1(track([], '2026-12-08', '2026-12-09'))[0]).toBe('missed');
+    expect(level1(track([], '2026-12-07', '2026-12-09'))[0]).toBe('todo');
+    expect(level1(track([], '2026-12-08', '2026-12-08'))[0]).toBe('todo');
+  });
+  it('a location with several weeks never borrows the next week\'s confirmation', () => {
+    const t = track([]);
+    const many = t.units.find((u) => u.inSorting && new Set(u.visits.map((v) => v.slot.week)).size > 1)!;
+    const next = many.visits.find((v) => v.slot.week > many.visits[0]!.slot.week)!;
+    const rows = many.skus.map((k): [string, string, number, string] => [k.sku!, next.slot.day, 0, '09:00']);
+    const after = track(rows, '2027-01-01', '2027-01-04');
+    const vs = after.units.find((u) => u.key === many.key)!.visits;
+    expect(outcomeOf(vs[0]!, after)).toBe('missed');
+    expect(outcomeOf(vs.find((v) => v.slot.day === next.slot.day)!, after)).toBe('done');
+  });
+  it('leaves out what the sorting does not have', () => {
+    const t = track([]);
+    expect(outcomeOf(t.units.find((u) => u.key === 'X9')!.visits[0]!, t)).toBe('gone');
   });
 });
 

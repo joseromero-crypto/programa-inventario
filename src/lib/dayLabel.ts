@@ -3,7 +3,7 @@
 // generator always keep real dates ('YYYY-MM-DD'); only the text on screen changes.
 //
 // LAUNCH: set LABEL_MODE to 'fecha'. Nothing else needs to change.
-import { daysBetween, formatDay, isoWeekday, localDate, localTime } from './time';
+import { addDays, daysBetween, formatDay, isoWeekday, localDate, localTime } from './time';
 
 export type LabelMode = 'semana' | 'fecha';
 export const LABEL_MODE: LabelMode = 'semana';
@@ -52,6 +52,22 @@ export function dayTitle(ymd: string, c: CycleRef, today: string, mode: LabelMod
 /** Column header inside a week that is already named: 'martes' (semana) or 'mar 17 nov' (fecha). */
 export function dayInWeek(ymd: string, mode: LabelMode = LABEL_MODE): string {
   return mode === 'fecha' ? formatDay(ymd) : weekdayName(ymd);
+}
+
+/** For small notes: 'S1 martes' (semana) or 'mar 17 nov' (fecha). */
+export function dayShort(ymd: string, c: CycleRef, mode: LabelMode = LABEL_MODE): string {
+  const w = cycleWeekOf(c, ymd);
+  return mode === 'fecha' || w === null ? formatDay(ymd) : `S${w} ${weekdayName(ymd)}`;
+}
+
+/**
+ * The days a person can pick: Monday to Friday of every week of the cycle, plus any other planned day.
+ * A hub that doesn't work on Mondays still has its Monday, so today is always there.
+ */
+export function cycleDays(c: CycleRef, planned: Iterable<string>): string[] {
+  const days = new Set(planned);
+  for (let w = 0; w < c.cycleWeeks; w++) for (let d = 0; d < 5; d++) days.add(addDays(c.cycleStart, w * 7 + d));
+  return [...days].sort();
 }
 
 /** A moment: 'Semana 1 · martes, 10:32' (semana) or 'mar 10 nov, 10:32' (fecha). */

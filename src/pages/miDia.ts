@@ -3,7 +3,7 @@
 // mark is personal tracking on this device; what counts as confirmed is always Retool's data.
 // The route only needs the plan; Pendientes reads the sorting and the confirmations afterwards.
 import type { RoleKey, Unit } from '../generator/types';
-import { LABEL_MODE, dayInWeek, dayName, dayTitle } from '../lib/dayLabel';
+import { LABEL_MODE, cycleDays, cycleWeekOf, dayInWeek, dayName, dayShort, dayTitle } from '../lib/dayLabel';
 import { readChecks, writeChecks } from '../lib/midia/checks';
 import { pendingFor } from '../lib/midia/pending';
 import { fetchHubConfig, loadGeneratorInput, type RoleRow } from '../lib/plan/inputs';
@@ -50,7 +50,7 @@ export async function renderMiDia(root: HTMLElement, hub: HubRef): Promise<void>
     }
     const plan = await fetchPlan(head);
     if (!box.isConnected) return;
-    const days = [...new Set(plan.slots.map((s) => s.day))].sort();
+    const days = cycleDays(plan, plan.slots.map((s) => s.day));
     const inPlan = new Set(plan.slots.filter((s) => s.units.length).map((s) => s.role));
     const st: State = {
       hub, plan, today, days, workdays: cfg.workdays,
@@ -88,7 +88,7 @@ async function loadSources(st: State): Promise<Sources> {
 }
 
 const label = (st: State) => st.roles.find((r) => r.role_key === st.role)?.label ?? st.role ?? '';
-const weekOf = (st: State, d: string) => st.plan.slots.find((s) => s.day === d)?.week ?? 0;
+const weekOf = (st: State, d: string) => cycleWeekOf(st.plan, d) ?? 0;
 const visits = (st: State) => st.plan.slots.filter((s) => s.day === st.day && s.role === st.role)
   .flatMap((s) => s.units.map((u) => ({ u, gw: s.globalWeek }))).sort((a, b) => byWalk(a.u, b.u));
 
@@ -179,7 +179,7 @@ function pendingBody(st: State, role: RoleKey): string {
         <p class="c-help"><b class="c-num">${fmtInt(p.total)}</b> ${p.total === 1 ? 'producto con stock sigue' : 'productos con stock siguen'} sin confirmar en tus estantes de días anteriores. ${p.total === 1 ? 'Sale' : 'Salen'} de aquí cuando Retool los muestre confirmados. Si no está en su lugar, corrige su posición en la app de sorting.</p>
         <div class="c-card ic-card">${p.racks.map((r) => `
           <details class="ic-exc">
-            <summary><span class="ic-nowrap">${esc(r.key)}</span><span class="c-tag c-num">${fmtInt(r.items.length)} ${r.items.length === 1 ? 'producto' : 'productos'}</span></summary>
+            <summary><span class="ic-pend-rack"><span class="ic-nowrap">${esc(r.key)}</span><span class="ic-when">Tocaba: ${esc(dayShort(r.day, st.plan))} · ${fmtInt(r.confirmed)} de ${fmtInt(r.products)} confirmados</span></span><span class="c-tag c-num">${fmtInt(r.items.length)} ${r.items.length === 1 ? 'producto' : 'productos'}</span></summary>
             <ul class="ic-prods">${r.items.map((i) => `<li><span class="ic-pick-name">${esc(i.name)}<span class="ic-when">${esc([i.where || 'sin nivel', i.sku].join(' · '))}</span></span><b class="c-num ic-nowrap">${esc(qtyText(i.qty, i.unit))}</b></li>`).join('')}</ul>
           </details>`).join('')}</div>
         <p class="c-help">${src.stockDate ? `La cantidad es el stock del ${esc(formatShortDay(src.stockDate))}.` : 'La cantidad es la última confirmada.'} Los productos sin una cantidad conocida no aparecen.</p>`;

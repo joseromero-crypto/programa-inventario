@@ -19,7 +19,15 @@ export interface PendingItem {
   unit: 'kg' | 'pz' | null;
 }
 
-export interface PendingRack { key: string; items: PendingItem[] }
+export interface PendingRack {
+  key: string;
+  /** The person's latest finished visit to it: the day it was supposed to be confirmed. */
+  day: string;
+  /** Products of the location, and how many of them have been confirmed since that week. */
+  products: number;
+  confirmed: number;
+  items: PendingItem[];
+}
 
 export type Pending =
   | { state: 'none_before' } // no earlier racks in this plan
@@ -49,20 +57,20 @@ export function pendingFor(a: {
   conf: { last_local_date: string | null; rows: readonly (readonly [string, string, ...unknown[]])[] };
 }): Pending {
   // Every visit of a location in a week is one job, finished on its last day.
-  const jobs = new Map<string, { base: string; first: string; last: string; mine: boolean }>();
+  const jobs = new Map<string, { base: string; first: string; last: string; mine: string | null }>();
   for (const s of a.plan.slots) for (const u of s.units) {
     const base = baseKey(u.unitKey);
     const key = `${s.week}|${base}`;
-    const j = jobs.get(key) ?? jobs.set(key, { base, first: s.day, last: s.day, mine: false }).get(key)!;
+    const j = jobs.get(key) ?? jobs.set(key, { base, first: s.day, last: s.day, mine: null }).get(key)!;
     if (s.day < j.first) j.first = s.day;
     if (s.day > j.last) j.last = s.day;
-    if (s.role === a.role) j.mine = true;
+    if (s.role === a.role && s.day > (j.mine ?? '')) j.mine = s.day;
   }
-  const since = new Map<string, string>(); // location → Monday of its latest finished week
+  const since = new Map<string, { monday: string; day: string }>(); // location → its latest finished week
   for (const j of jobs.values()) {
-    if (!j.mine || j.last >= a.today) continue;
+    if (j.mine === null || j.last >= a.today) continue;
     const monday = mondayOf(j.first);
-    if (monday > (since.get(j.base) ?? '')) since.set(j.base, monday);
+    if (monday > (since.get(j.base)?.monday ?? '')) since.set(j.base, { monday, day: j.mine });
   }
   if (since.size === 0) return { state: 'none_before' };
 
@@ -79,8 +87,9 @@ export function pendingFor(a: {
   const done = new Set<string>();
   for (const u of a.units) {
     const base = baseKey(u.key);
-    const from = since.get(base);
-    if (from === undefined || done.has(base)) continue;
+    const visit = since.get(base);
+    if (visit === undefined || done.has(base)) continue;
+    const from = visit.monday;
     done.add(base); // both cold room halves list the same products
     const inside = u.kind === 'cold_room' || u.kind === 'freezer';
     const where = (k: Sku) => (inside ? innerPosition(k, u.kind === 'cold_room') : k.pos?.nivel ? `nivel ${k.pos.nivel}` : '');
@@ -91,7 +100,9 @@ export function pendingFor(a: {
       return [{ sku: k.sku, name: k.name, where: where(k), qty, unit: k.unit }];
     });
     items.sort((x, y) => x.where.localeCompare(y.where, 'es', { numeric: true }) || x.name.localeCompare(y.name, 'es'));
-    if (items.length) racks.push({ key: base, items });
+    if (items.length === 0) continue;
+    const all = new Set(u.skus.flatMap((k) => (k.sku === null ? [] : [k.sku])));
+    racks.push({ key: base, day: visit.day, products: all.size, confirmed: [...all].filter((s) => (confirmed.get(s) ?? '') >= from).length, items });
   }
   return { state: 'ok', total: listed.size, racks };
 }

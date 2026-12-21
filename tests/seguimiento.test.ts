@@ -1,7 +1,7 @@
 // Phase 3: week labels, matching confirmations to visits, and the weekly close (pure parts).
 import { describe, expect, it } from 'vitest';
-import { cycleName, cycleWeekOf, dayInWeek, dayName, dayTitle } from '../src/lib/dayLabel';
-import { addWorkdays, cycleCoverage, matchVisit, indexBySku, neverConfirmed, targetFor, type ConfRow, type MatchConfig, type Visit, type Who } from '../supabase/functions/_shared/seguimiento';
+import { cycleDays, cycleName, cycleWeekOf, dayInWeek, dayName, dayShort, dayTitle } from '../src/lib/dayLabel';
+import { addWorkdays, cycleCoverage, matchVisit, indexBySku, targetFor, type ConfRow, type MatchConfig, type Visit, type Who } from '../supabase/functions/_shared/seguimiento';
 import { computeClose, type CloseInput, type CloseSlot, type CurrentUnit } from '../supabase/functions/_shared/week_close';
 import { applyPayload, closeInput, parseCloseRequest, previewBody } from '../supabase/functions/_shared/close_admin';
 
@@ -20,6 +20,17 @@ describe('day labels', () => {
     expect(dayName('2026-12-07', cycle)).toBe('lun 7 dic · después del ciclo');
     expect(cycleWeekOf(cycle, '2026-12-06')).toBe(4);
     expect(cycleWeekOf(cycle, '2026-12-07')).toBeNull();
+  });
+  it('have a short form for notes', () => {
+    expect(dayShort('2026-11-17', cycle)).toBe('S2 martes');
+    expect(dayShort('2026-11-17', cycle, 'fecha')).toBe('mar 17 nov');
+  });
+  it('offer every Monday to Friday, also for a hub that skips Mondays, plus any other planned day', () => {
+    const days = cycleDays({ cycleStart: '2026-11-09', cycleWeeks: 2 }, ['2026-11-10', '2026-11-14']);
+    expect(days).toHaveLength(11);
+    expect(days[0]).toBe('2026-11-09');
+    expect(days).toContain('2026-11-14');
+    expect(days).not.toContain('2026-11-15');
   });
   it('switch to calendar dates with one setting', () => {
     expect(dayName('2026-11-17', cycle, 'fecha')).toBe('mar 17 nov');
@@ -81,11 +92,10 @@ describe('matching', () => {
     const r = matchVisit(visit, [], new Map(), who, cfg('2026-11-20'));
     expect(r).toMatchObject({ status: 'pending', removed: true });
   });
-  it('cycle coverage counts anyone, extra included; never-confirmed lists what is left', () => {
+  it('cycle coverage counts anyone, extra included', () => {
     const units = new Map([['G-1', skus10.slice(0, 5)], ['G-2', skus10.slice(5)]]);
     const rows = [...conf(3, '2026-11-10', 2), ['ZZZ999', '2026-11-10', 0, '09:00'] as ConfRow, ...conf(10, '2026-11-01', 0)];
     expect(cycleCoverage(units, rows, '2026-11-09', '2026-12-06')).toEqual({ records: 4, confirmed: 4, inSorting: 10, confirmedInSorting: 3 });
-    expect([...neverConfirmed(units, rows, '2026-11-09', '2026-12-06')].map(([k, v]) => [k, v.length])).toEqual([['G-1', 2], ['G-2', 5]]);
   });
 });
 

@@ -26,5 +26,6 @@ Spec: `docs/inventarioConf-app-spec.md` (wins over `docs/inventarioConf-v1-plan.
 - Calii theme: white + teal `#00C3B3`, Plus Jakarta Sans. `src/styles/calii-theme.css` is the
   theme (don't edit); app rules go in `src/styles/app.css` using `--c-*` tokens.
 - No other hues, no gradients, no emoji, no ALL-CAPS or monospace. One loud teal element per view.
+  Exception (Jose): Seguimiento's shelf cards are light teal when done and light red (`--c-danger` at 10%) when not.
 - Text on teal is ink; teal text on white uses `--c-teal-dark`. Key values never wrap.
 - UI in Spanish. Hub picker on every load; no remembered state.

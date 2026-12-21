@@ -104,6 +104,11 @@ describe('Pendientes', () => {
     expect(skus(p)).toEqual([['XX-1', ['AAA001']], ['XX-2', ['AAA005', 'AAA004']]]);
     expect(p).toMatchObject({ total: 3, racks: [{ items: [{ where: 'nivel 1', qty: 5, unit: 'pz' }] }, {}] });
   });
+  it('says which day each rack was due, and how many of its products are confirmed since that week', () => {
+    const slots = [...monday, slot('2030-01-15', 'aux_inv', 'XX-2')];
+    const rows: [string, string][] = [['AAA001', '2030-01-14'], ['AAA005', '2030-01-08']];
+    expect(ask({ slots, today: '2030-01-16', rows })).toMatchObject({ racks: [{ key: 'XX-2', day: '2030-01-15', products: 3, confirmed: 1 }] });
+  });
   it("only that person's racks, and never today's", () => {
     expect(skus(ask({ slots: monday, today: '2030-01-08', role: 'lider_am' }))).toEqual([['YY-1', ['AAA007', 'AAA008']]]);
     expect(skus(ask({ slots: monday, today: '2030-01-07' }))).toBe('none_before');

@@ -238,13 +238,13 @@ function weekGrid(p: ViewPlan, st: State): string {
     <tr><th scope="row">${esc(roleLabel(st, k))}</th>${days.map((d) => {
       const s = slots.find((x) => x.role === k && x.day === d && !x.extra);
       return `<td>${s ? cell(s, movable && d >= st.today) : '<span class="ic-muted">—</span>'}</td>`;
-    }).join('')}</tr>`);
+    }).join('')}${weekTotal(slots.filter((s) => s.role === k && !s.extra))}</tr>`);
   const extras = slots.filter((s) => s.extra);
   if (extras.length) {
     rows.push(`<tr class="ic-extra-row"><th scope="row">Bloque extra<span class="ic-muted ic-small">fuera de capacidad</span></th>${days.map((d) => {
       const s = extras.find((x) => x.day === d);
       return `<td>${s ? `<span class="ic-muted ic-small">${esc(roleLabel(st, s.role))}</span>${cell(s, movable && d >= st.today)}` : ''}</td>`;
-    }).join('')}</tr>`);
+    }).join('')}${weekTotal(extras)}</tr>`);
   }
 
   return `
@@ -256,11 +256,17 @@ function weekGrid(p: ViewPlan, st: State): string {
       ${movable ? '<p class="c-help">Toca una ubicación para moverla a otro día o rol. Los días que ya pasaron no se cambian.</p>' : ''}
       <div class="c-table-wrap ic-grid-wrap">
         <table class="c-table ic-grid">
-          <thead><tr><th>Rol</th>${days.map((d) => `<th${d === st.today ? ' class="is-today"' : ''}>${esc(dayInWeek(d))}${d === st.today ? ' · hoy' : ''}</th>`).join('')}</tr></thead>
+          <thead><tr><th>Rol</th>${days.map((d) => `<th${d === st.today ? ' class="is-today"' : ''}>${esc(dayInWeek(d))}${d === st.today ? ' · hoy' : ''}</th>`).join('')}<th>Total de la semana</th></tr></thead>
           <tbody>${rows.join('')}</tbody>
         </table>
       </div>
     </section>`;
+}
+
+/** What a person gets in the whole week: products on their locations and those expected with stock. */
+function weekTotal(slots: ViewSlot[]): string {
+  const t = slotTotals(slots.flatMap((s) => s.units));
+  return `<td class="ic-total"><div class="ic-cell-nums"><b class="c-num">${fmtInt(t.skus)} SKUs</b><span class="c-num">${fmtInt(t.positive)} con stock</span></div></td>`;
 }
 
 function cell(s: ViewSlot, movable: boolean): string {

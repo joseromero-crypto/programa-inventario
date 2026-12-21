@@ -8,6 +8,9 @@
 .ic-muted{color:var(--c-muted);font-weight:500}
 .ic-ok{font-size:var(--fs-sm);font-weight:700;color:var(--c-teal-dark)}
 
+/* Hub list and hub menu: the last button never touches the bottom of the screen */
+.ic-section:last-child{margin-top:var(--s-8);padding-bottom:var(--s-10)}
+
 /* Administración › Datos cards */
 .ic-card{padding:var(--s-5);display:flex;flex-direction:column;gap:var(--s-2)}
 .ic-subhead{font-size:14px;font-weight:800;margin-top:var(--s-3)}
@@ -63,8 +66,10 @@
 .ic-msgs{display:flex;flex-direction:column;gap:6px;padding-left:18px;font-size:14px}
 .ic-week{display:flex;flex-direction:column;gap:var(--s-3)}
 .ic-week .c-seg{flex-wrap:wrap}
-.ic-grid{table-layout:fixed;min-width:860px}
+.ic-grid{table-layout:fixed;min-width:980px}
 .ic-grid th:first-child{width:140px}
+.ic-grid th:last-child{width:128px}
+.ic-grid td.ic-total{background:var(--c-surface)}
 .ic-grid thead th.is-today{color:var(--c-ink)}
 .ic-grid tbody th{text-align:left;vertical-align:top;padding:12px 14px;border-top:1px solid var(--c-line);font-size:14px;font-weight:700;display:table-cell}
 .ic-grid tbody th .ic-small{display:block;font-weight:500}
@@ -115,6 +120,7 @@ button.ic-unit:hover{background:var(--c-surface-hover);border-color:var(--c-line
 .ic-prods{list-style:none;display:flex;flex-direction:column}
 .ic-prods li{display:flex;align-items:center;justify-content:space-between;gap:var(--s-3);padding:10px 0;border-top:1px solid var(--c-line);font-size:14px;font-weight:600}
 .ic-prods li:first-child{border-top:none}
+.ic-pend-rack{display:flex;flex-direction:column;min-width:0;padding:8px 0}
 .ic-pend .ic-prods{margin-bottom:var(--s-3)}
 
 /* Guía de estructura */
@@ -170,15 +176,26 @@ button.ic-unit:hover{background:var(--c-surface-hover);border-color:var(--c-line
 .ic-daylist{list-style:none;display:flex;flex-direction:column}
 .ic-daylist li{display:flex;justify-content:space-between;align-items:center;gap:10px;min-height:52px;padding:6px 0;border-top:1px solid var(--c-line);font-size:15px}
 .ic-daylist li:first-child{border-top:none}
-.ic-never{display:flex;flex-direction:column;gap:4px;padding:10px 0;border-top:1px solid var(--c-line)}
+.ic-seg-body{display:flex;flex-direction:column;gap:var(--s-4)}
+/* Done or not, by color (asked by Jose for the shelf cards): the theme's light teal, and its danger red at 10% */
+.ic-shelf.is-done,.ic-visit.is-done{background:var(--c-teal-light);border-color:transparent}
+.ic-shelf.is-missed,.ic-visit.is-missed{background:color-mix(in srgb,var(--c-danger) 10%,var(--c-white));border-color:transparent}
+.ic-shelf.is-done .ic-visit,.ic-shelf.is-missed .ic-visit{border-top-color:color-mix(in srgb,var(--c-ink) 12%,transparent)}
+.ic-shelf.is-multi .ic-visit{border:1.5px solid var(--c-line);border-radius:var(--r-sm);padding:10px 12px}
+.ic-shelf.is-multi .ic-visit.is-done,.ic-shelf.is-multi .ic-visit.is-missed{border-color:transparent}
+.ic-missed{gap:var(--s-4)}
+.ic-missed .c-cell span{white-space:nowrap}
+.ic-missed-day{display:flex;flex-direction:column;gap:var(--s-2)}
+.ic-missed-day .ic-units{gap:var(--s-2)}
+.ic-missed-day .ic-unit{height:32px;padding:0 12px;font-size:13px}
 .ic-card .ic-units{margin-bottom:4px}
 
 /* Weekly close */
 .ic-close-list{display:flex;flex-direction:column;gap:6px;padding-left:18px;font-size:14px}
 .ic-close-changes{max-height:360px;overflow:auto}
 .ic-daylist-key{display:flex;flex-direction:column;min-width:0}
-.ic-shelf .c-tag:not(.c-tag--ink):not(.ic-tag-line){background:var(--c-surface)}
-.ic-sum-cells{grid-template-columns:repeat(4,minmax(0,1fr))}
+.ic-shelf .c-tag:not(.c-tag--ink):not(.ic-tag-line){background:var(--c-white)}
+.ic-sum-cells{grid-template-columns:repeat(3,minmax(0,1fr))}
 .ic-sum-cells .c-cell{padding-left:8px;padding-right:6px}
 .ic-sum-cells .c-cell span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ic-card .ic-unit{background:var(--c-white)}
