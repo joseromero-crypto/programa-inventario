@@ -445,7 +445,7 @@ async function onPublish(box: HTMLElement, st: State): Promise<void> {
   let skipped: string[] = [];
   const done = await pinDialog({
     title: 'Publicar cambios',
-    text: `${n === 1 ? 'Se aplica 1 cambio' : `Se aplican ${fmtInt(n)} cambios`} al plan activo de ${st.hub.display_name}, y Mi día los muestra desde ahora. Los días pasados y el ciclo no cambian.`,
+    text: `${n === 1 ? 'Se aplica 1 cambio' : `Se aplican ${fmtInt(n)} cambios`} al plan activo de ${st.hub.display_name}, y ya se ven en Mi día. Los días pasados y el ciclo no cambian.`,
     confirm: 'Publicar',
     busy: 'Publicando…',
     run: async (pin) => {
@@ -454,6 +454,7 @@ async function onPublish(box: HTMLElement, st: State): Promise<void> {
   });
   if (!done) return;
   toast('Cambios publicados');
+  hideDraft();
   st.notice = skipped.length ? `No se aplicó lo de un día que ya pasó: ${skipped.join(', ')}.` : '';
   await reload(box, st, 'active');
 }
@@ -472,6 +473,7 @@ async function onDiscard(box: HTMLElement, st: State): Promise<void> {
   });
   if (!done) return;
   toast('Cambios descartados');
+  hideDraft();
   await reload(box, st, 'active');
 }
 
@@ -508,6 +510,7 @@ async function onActivate(box: HTMLElement, st: State): Promise<void> {
   });
   if (!done) return;
   toast('Plan activado');
+  hideDraft();
   await reload(box, st, 'active');
 }
 

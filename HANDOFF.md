@@ -8,6 +8,18 @@ The sorting isn't final. Build the skeleton: the app must work from whatever dat
 coverage table and suggested move in these notes and in the spec is provisional: don't design for it, report it or ask Jose to act on it.
 He will say when the data is correct; drafts are generated then.
 
+## 2026-12-21 — drafts behind a PIN, draft preview, editing the active plan (built, not live)
+**Not applied yet: migration 0015 and the `ic-admin` deploy** (ask Jose). Order: 0014 (flags, below) → 0015 → `ic-admin` and `ic-flag` → Jose pushes.
+- **Drafts need a PIN** (Jose): Plan shows only the active plan; "Ver borrador guardado" takes the admin's or the hub's PIN (`unlock`) and stays open in that
+  tab until going back to the hubs or reloading (`src/lib/draftSession.ts`). It hides the screen; the tables are still readable by anon, as before.
+- **"Ver borrador en pantallas":** Mi día and Seguimiento show the draft in that tab only, with a bar over every screen (`src/pages/draftBar.ts`). Marks
+  aren't saved and "No está ahí" is hidden. Outside it, Seguimiento follows only the active plan. Desempeño never uses a draft.
+- **"Editar plan activo":** `ic_plan_edit_start` copies the plan to a draft (`params.edit_of`); locations move from today on; "Publicar cambios" applies the moves
+  to the same plan, so its id, cycle, past days, closes and marks stay. A move whose day passed meanwhile is skipped and named. Admin PIN to start, publish
+  or discard; the hub's PIN can move locations in it. It takes the hub's one draft slot: with a saved draft, the dialog says it will be deleted.
+- Importing a sheet again drops edits made to that program (the dialog says so).
+- Checked in the browser with the real plans and the writes faked in the tab; the SQL runs on PGlite (`tests/migrations.test.ts`, `tests/planEdit.test.ts`).
+
 ## 2026-12-21 — "No está ahí", pendientes by that day's stock, half-loaded days
 **Not live yet:** migration `0014_ic_flags.sql`, the new function `ic-flag` and `ic-admin` have to be applied/deployed BEFORE Jose pushes: without them Mi día's
 Pendientes shows an error. `npx supabase db push --remote --include-all`, then `npx supabase functions deploy ic-flag` and `… ic-admin`
@@ -50,8 +62,6 @@ Agreed with Jose, to test with the real programs without touching the plan setup
 - **Imported plans** have `generator_version` `hoja-1` (`isSheetPlan`). Plan calls them "Programa de la hoja" and has no weekly close for them; the
   database refuses it too. Importing again replaces the import. Drafts are never touched, and an import never replaces a plan generated in the app.
 - Checked with the seven real sheets on the live sorting and confirmations, read-only, with the save faked in the browser tab.
-- **Next, agreed:** "Ver borrador en pantallas" (Mi día and Seguimiento show the draft, only in that tab, with a banner); "Editar plan activo"
-  (copy to a draft, change from today on, publish); Plan shows drafts only after a PIN, and Seguimiento only the active plan outside the preview.
 
 ## 2026-12-18 — phase 4 built: Desempeño and recommended capacity
 No migration or deploy: both read `ic_conf_for_plan`. Tests with made-up data in `tests/desempeno.test.ts`.
