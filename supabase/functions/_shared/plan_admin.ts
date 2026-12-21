@@ -1,6 +1,7 @@
 // ic-admin plan actions: request validation and error messages. Pure (no I/O), Vitest-tested.
 // The writes themselves run in one transaction each, in SQL (0008_ic_plan_actions.sql):
-//   save_draft → ic_plan_save_draft, move → ic_plan_move, activate → ic_plan_activate.
+//   save_draft → ic_plan_save_draft, move → ic_plan_move, activate → ic_plan_activate,
+//   import_program → ic_plan_import (0013).
 
 export const ROLE_KEYS = ['aux_inv', 'lider_am', 'lider_pm', 'aux_rec', 'aux_cal'] as const;
 export const LAYERS = ['priority', 'cold_room', 'tier0', 'freezer', 'rotation', 'tier_weekly', 'unidentified'] as const;
@@ -48,6 +49,7 @@ export interface DraftPayload {
 export type AdminAction =
   | { action: 'ping' }
   | { action: 'save_draft'; plan: DraftPayload }
+  | { action: 'import_program'; plan: DraftPayload }
   | { action: 'move'; plan_id: number; slot_unit_id: number; day: string; role: RoleKeyStr }
   | { action: 'activate'; plan_id: number };
 
@@ -160,6 +162,8 @@ export function parseAdminRequest(body: unknown): Parsed {
         return { ok: true, value: { action: 'ping' } };
       case 'save_draft':
         return { ok: true, value: { action: 'save_draft', plan: parseDraft(b.plan) } };
+      case 'import_program':
+        return { ok: true, value: { action: 'import_program', plan: parseDraft(b.plan) } };
       case 'move':
         return {
           ok: true,
@@ -189,6 +193,8 @@ export function rpcCall(a: AdminAction, actor: string): { fn: string; args: Reco
       return null;
     case 'save_draft':
       return { fn: 'ic_plan_save_draft', args: { p: a.plan, p_actor: actor } };
+    case 'import_program':
+      return { fn: 'ic_plan_import', args: { p: a.plan, p_actor: actor } };
     case 'move':
       return { fn: 'ic_plan_move', args: { p_plan_id: a.plan_id, p_slot_unit_id: a.slot_unit_id, p_day: a.day, p_role: a.role, p_actor: actor } };
     case 'activate':
@@ -205,7 +211,10 @@ const SQL_ERRORS: Record<string, [number, string]> = {
   IC_PAST_DAY: [409, 'Los días que ya pasaron no se cambian.'],
   IC_NO_SLOT: [409, 'Ese rol no trabaja ese día en el plan.'],
   IC_SAME_SLOT: [400, 'La ubicación ya está en ese día y rol.'],
-  IC_EMPTY_PLAN: [409, 'El borrador está vacío.'],
+  IC_EMPTY_PLAN: [409, 'El plan está vacío.'],
+  IC_NOT_SHEET: [400, 'Este plan no viene de una hoja.'],
+  IC_ACTIVE_GENERATED: [409, 'El plan activo de este hub se generó en la app. El programa de la hoja no lo reemplaza.'],
+  IC_SHEET_PLAN: [409, 'El programa de la hoja no se cierra por semana.'],
   IC_NOT_ACTIVE: [409, 'Solo se cierra una semana del plan activo.'],
   IC_WEEK_CLOSED: [409, 'Esa semana ya está cerrada.'],
   IC_PREV_OPEN: [409, 'Primero cierra la semana anterior.'],

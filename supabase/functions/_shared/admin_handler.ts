@@ -57,7 +57,7 @@ export async function handleAdmin(text: string, pin: string | null, deps: AdminD
     // The hub comes from the plan itself for plan actions: a hub_slug sent next to a plan_id is ignored.
     let hub: string | null = null;
     if (body && 'plan_id' in body) hub = Number.isSafeInteger(body.plan_id) ? await deps.planHub(body.plan_id as number) : null;
-    else if (action === 'save_draft') hub = ((body?.plan as Record<string, unknown> | null)?.hub_slug as string | undefined) ?? null;
+    else if (action === 'save_draft' || action === 'import_program') hub = ((body?.plan as Record<string, unknown> | null)?.hub_slug as string | undefined) ?? null;
     else if (typeof body?.hub_slug === 'string') hub = body.hub_slug.trim();
 
     const access = await identify(pin, typeof hub === 'string' ? hub : null, deps);

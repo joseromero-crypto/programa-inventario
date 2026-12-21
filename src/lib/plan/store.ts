@@ -114,6 +114,7 @@ async function admin<T>(pin: string, body: AdminAction | ConfigAction): Promise<
 /** Throws unless it is the admin PIN. */
 export const checkAdminPin = (pin: string) => admin<{ ok: true }>(pin, { action: 'ping' });
 export const saveDraft = (pin: string, plan: DraftPayload) => admin<{ plan_id: number; cycle_no: number; slots: number; units: number; replaced_drafts: number }>(pin, { action: 'save_draft', plan });
+export const importProgram = (pin: string, plan: DraftPayload) => admin<{ plan_id: number; cycle_no: number; previous_plan: number | null; slots: number; units: number }>(pin, { action: 'import_program', plan });
 export const moveUnit = (pin: string, plan_id: number, slot_unit_id: number, day: string, role: RoleKey) => admin<{ ok: true; unit_key: string }>(pin, { action: 'move', plan_id, slot_unit_id, day, role });
 export const activatePlan = (pin: string, plan_id: number) => admin<{ ok: true; previous_plan: number | null }>(pin, { action: 'activate', plan_id });
 

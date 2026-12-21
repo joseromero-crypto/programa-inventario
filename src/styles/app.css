@@ -276,3 +276,4 @@ button.ic-unit:hover{background:var(--c-surface-hover);border-color:var(--c-line
 .ic-cap-key::before{content:"";width:14px;height:2px;background:var(--c-ink)}
 .ic-des-hub{max-width:320px}
 .ic-seg-fit button{flex:1 0 auto}
+@media (max-width:420px){.ic-seg-fit button{padding:0 5px;font-size:12px}}

@@ -9,7 +9,7 @@ import { pendingFor } from '../lib/midia/pending';
 import { fetchHubConfig, loadGeneratorInput, type RoleRow } from '../lib/plan/inputs';
 import { byWalk, slotTotals, unitTags, type ViewPlan } from '../lib/plan/model';
 import { fetchActivePlanHead, fetchPlan } from '../lib/plan/store';
-import { currentUnits, fetchConf, type ConfData } from '../lib/seguimiento/data';
+import { planUnits, fetchConf, type ConfData } from '../lib/seguimiento/data';
 import { syncServerNow } from '../lib/sources/clock';
 import { NoSortingError } from '../lib/sources/sorting';
 import { addDays, formatShortDay, isoWeekday } from '../lib/time';
@@ -84,7 +84,7 @@ async function loadSources(st: State): Promise<Sources> {
   const to = st.today < from ? from : st.today > limit ? limit : st.today;
   const [loaded, conf] = await Promise.all([loadGeneratorInput(st.hub.hub_slug), fetchConf(st.hub.hub_slug, from, to)]);
   if (loaded.counts.sorting === 0) throw new NoSortingError();
-  return { units: currentUnits(loaded), stock: loaded.input.stock, stockDate: loaded.stockDate, conf };
+  return { units: planUnits(loaded, st.plan), stock: loaded.input.stock, stockDate: loaded.stockDate, conf };
 }
 
 const label = (st: State) => st.roles.find((r) => r.role_key === st.role)?.label ?? st.role ?? '';

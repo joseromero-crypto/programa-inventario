@@ -3,11 +3,13 @@
 // the shared, tested logic in supabase/functions/_shared/seguimiento.ts.
 // buildTracking is pure (tested); loadTracking does the reads.
 import { generate, normalize, rankHighRotation, tierSource, unitComparator } from '../../generator';
+import type { Normalized } from '../../generator/normalize';
 import type { Unit } from '../../generator/types';
 import { cycleCoverage, matchVisits, neverConfirmed, type ConfRow, type Coverage, type MatchConfig, type VisitResult, type Who } from '../../../supabase/functions/_shared/seguimiento';
 import type { CurrentRow } from '../../../supabase/functions/_shared/close_admin';
 import { loadGeneratorInput, type LoadedInput, type RoleRow } from '../plan/inputs';
-import type { ViewPlan, ViewSlot, ViewUnit } from '../plan/model';
+import { isSheetPlan, type ViewPlan, type ViewSlot, type ViewUnit } from '../plan/model';
+import { planLocations } from '../plan/levels';
 import { fetchPlan, fetchPlanHeads } from '../plan/store';
 import { supabase } from '../supabase';
 import { addDays } from '../time';
@@ -161,10 +163,16 @@ export async function fetchTrackedPlan(hubSlug: string): Promise<ViewPlan | null
 }
 
 /** Current sorting locations (normalize, the same code the generator uses). */
-export function currentUnits(loaded: LoadedInput): Unit[] {
+export function currentLocations(loaded: LoadedInput): Normalized {
   const { input } = loaded;
   const tiers = tierSource(input.hub, input.tierRows);
-  return normalize({ rules: input.rules, sorting: input.sorting, products: input.products, tiers, stock: input.stock, sizingBasis: input.hub.sizingBasis, walkingOrder: input.hub.walkingOrder }).units;
+  return normalize({ rules: input.rules, sorting: input.sorting, products: input.products, tiers, stock: input.stock, sizingBasis: input.hub.sizingBasis, walkingOrder: input.hub.walkingOrder });
+}
+
+/** The current locations as this plan names them. Only imported programs differ from the generator's. */
+export function planUnits(loaded: LoadedInput, plan: Pick<ViewPlan, 'slots' | 'generatorVersion'>): Unit[] {
+  const norm = currentLocations(loaded);
+  return isSheetPlan(plan) ? planLocations(norm, plan.slots.flatMap((s) => s.units.map((u) => u.unitKey)), loaded.input.hub.sizingBasis) : norm.units;
 }
 
 /** What the weekly close needs from the browser: the current locations and layer-4 candidates. */
@@ -185,5 +193,5 @@ export function closeInputs(loaded: LoadedInput): { sortingVersion: string; unit
 export async function loadTracking(hubSlug: string, plan: ViewPlan, roles: RoleRow[], today: string): Promise<Tracking> {
   const cycleEnd = addDays(plan.cycleStart, plan.cycleWeeks * 7 - 1);
   const [loaded, conf, thresholds] = await Promise.all([loadGeneratorInput(hubSlug), fetchConf(hubSlug, plan.cycleStart, cycleEnd), fetchThresholds(hubSlug)]);
-  return buildTracking({ plan, roles, units: currentUnits(loaded), walkingOrder: loaded.input.hub.walkingOrder, conf, thresholds, today });
+  return buildTracking({ plan, roles, units: planUnits(loaded, plan), walkingOrder: loaded.input.hub.walkingOrder, conf, thresholds, today });
 }

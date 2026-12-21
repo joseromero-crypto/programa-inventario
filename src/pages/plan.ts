@@ -4,7 +4,7 @@ import { generate } from '../generator';
 import type { ExceptionCode, Layer, RoleKey } from '../generator/types';
 import { syncServerNow } from '../lib/sources/clock';
 import { fetchHubConfig, loadGeneratorInput, type HubConfigRow, type RoleRow } from '../lib/plan/inputs';
-import { slotTotals, toDraftPayload, viewFromPayload, type ExceptionRow, type StoredReport, type ViewPlan, type ViewSlot, type ViewUnit } from '../lib/plan/model';
+import { isSheetPlan, slotTotals, toDraftPayload, viewFromPayload, type ExceptionRow, type StoredReport, type ViewPlan, type ViewSlot, type ViewUnit } from '../lib/plan/model';
 import { activatePlan, fetchPlan, fetchPlanHeads, moveUnit, saveDraft } from '../lib/plan/store';
 import { cycleName, dayInWeek, dayName, momentName, weekdayOf } from '../lib/dayLabel';
 import type { DraftPayload } from '../../supabase/functions/_shared/plan_admin';
@@ -136,6 +136,7 @@ function planLine(p: ViewPlan, st: State): string {
   const global = gw ? `, semana global ${gw}` : '';
   if (p.status === 'preview') return `Ciclo de ${weeks}${global}. Todavía no está guardado: revisa y guarda el borrador para poder mover ubicaciones.`;
   if (p.status === 'draft') return `Borrador del ciclo ${p.cycleNo}: ${weeks}${global}. Guardado ${p.createdAt ? momentName(new Date(p.createdAt), p) : ''}. Mueve ubicaciones si hace falta y luego actívalo.${st.active ? ' Al activarlo, el plan activo actual se cierra sin cambios.' : ''}`;
+  if (isSheetPlan(p)) return `Programa de la hoja: ${weeks}${global}. Importado ${p.activatedAt ? momentName(new Date(p.activatedAt), p) : ''}. Se corrige en la hoja y se vuelve a importar en Administración.`;
   return `Ciclo ${p.cycleNo}: ${weeks}${global}. Activo desde ${p.activatedAt ? momentName(new Date(p.activatedAt), p) : ''}.`;
 }
 
@@ -154,13 +155,13 @@ function planBody(p: ViewPlan, st: State): string {
       ${stat(`Carga (${basisLabel})`, r0(load))}
       ${stat('Guía de capacidad', r0(capacity))}
       ${stat('Ubicaciones', fmtInt(locations))}
-      ${stat('Excepciones', fmtInt(excTotal))}
+      ${isSheetPlan(p) ? '' : stat('Excepciones', fmtInt(excTotal))}
     </div>
     ${priorityCard(report.priority)}
     ${rolesCard(p, st)}
     ${report.messages?.length ? `<section class="c-card ic-card"><h2 class="ic-subhead">Reporte de carga</h2><ul class="ic-msgs">${report.messages.map((m) => `<li>${esc(m)}</li>`).join('')}</ul></section>` : ''}
     ${weekGrid(p, st)}
-    ${p.id !== null ? '<div id="plan-close"></div>' : ''}
+    ${p.id !== null && !isSheetPlan(p) ? '<div id="plan-close"></div>' : ''}
     ${exceptionsPanel(report.exceptionList ?? [])}`;
 }
 

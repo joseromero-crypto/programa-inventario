@@ -5,6 +5,10 @@ import { unitComparator } from '../../generator/order';
 import type { ExceptionCode, Layer, LoadReport, Plan, RoleKey, UnitKind } from '../../generator/types';
 import type { DraftPayload } from '../../../supabase/functions/_shared/plan_admin';
 
+/** Plans imported from a hub's sheet, never generated: their weeks aren't closed or rescheduled. */
+export const SHEET_VERSION = 'hoja-1';
+export const isSheetPlan = (p: Pick<ViewPlan, 'generatorVersion'>) => p.generatorVersion.startsWith('hoja-');
+
 /** Compact exception list stored inside the report: [code, sku, name, rawPos, unitKey, aisle]. */
 export type ExceptionRow = [ExceptionCode, string | null, string, string, string | null, string | null];
 

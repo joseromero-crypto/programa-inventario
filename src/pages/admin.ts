@@ -1,4 +1,4 @@
-// Administración (app spec, section 6, screen 6): hubs, the day's files, the state of the data and Desempeño,
+// Administración (app spec, section 6, screen 6): hubs, the day's files, the hubs' sheets, the state of the data and Desempeño,
 // in one screen. Each tab loads the first time it opens; chosen files survive a change of tab. Datos and
 // Desempeño reload every time, so they show what was just uploaded. The admin PIN is asked to enter, and uploads use it.
 import { adminPin, setAdminPin } from '../lib/adminSession';
@@ -8,10 +8,11 @@ import { header, pinDialog } from '../ui';
 import { renderArchivos } from './archivos';
 import { renderDatos } from './datos';
 import { renderDesempeno } from './desempeno';
+import { renderProgramas } from './programas';
 import { ADMIN_TITLE } from './hubSwitch';
 import { renderHubsConfig } from './hubsConfig';
 
-const TABS = [['hubs', 'Hubs', renderHubsConfig], ['archivos', 'Archivos', renderArchivos], ['datos', 'Datos', renderDatos], ['desempeno', 'Desempeño', renderDesempeno]] as const;
+const TABS = [['hubs', 'Hubs', renderHubsConfig], ['archivos', 'Archivos', renderArchivos], ['programas', 'Programas', renderProgramas], ['datos', 'Datos', renderDatos], ['desempeno', 'Desempeño', renderDesempeno]] as const;
 
 export async function renderAdmin(root: HTMLElement): Promise<void> {
   if (adminPin() === null) {

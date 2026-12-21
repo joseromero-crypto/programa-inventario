@@ -5,6 +5,7 @@
 import { syncServerNow } from '../lib/sources/clock';
 import { fetchHubConfig, type RoleRow } from '../lib/plan/inputs';
 import { dayInWeek, dayName, dayTimeName, momentName } from '../lib/dayLabel';
+import { isSheetPlan } from '../lib/plan/model';
 import { groups, fetchTrackedPlan, loadTracking, type TrackedUnit, type TrackedVisit, type Tracking } from '../lib/seguimiento/data';
 import { workdaysBetween } from '../lib/time';
 import type { HubRef } from '../router';
@@ -78,6 +79,9 @@ function statusTag(t: Tracking, v: TrackedVisit): string {
   }
 }
 
+/** Visits that can be judged: a location without products in the sorting can never be marked as done. */
+const judged = (vs: TrackedVisit[]) => vs.filter((v) => !v.result.removed);
+
 function counts(vs: TrackedVisit[]) {
   const c = { done: 0, late: 0, other: 0, overdue: 0, pending: 0 };
   for (const v of vs) c[v.result.status]++;
@@ -133,12 +137,14 @@ function freshness(t: Tracking): string {
       <div class="c-between"><span class="c-label">Confirmaciones hasta</span>${stale ? '<span class="c-tag c-tag--ink">Desactualizado</span>' : ''}</div>
       <b class="ic-fresh-when">${esc(last)}</b>
       <p class="c-help">Llegan cuando se sube el archivo de confirmaciones a Drive y el puente de las 23:00 las copia. Lo de después todavía no aparece, y por eso no se marca como tarde.</p>
-      <p class="c-help">${draft ? '<b>Plan en borrador (sin activar).</b> Así se vería el seguimiento del ' : 'Plan activo: '}ciclo ${p.cycleNo ?? ''}, Semana 1 a ${p.cycleWeeks}. Hoy es ${esc(dayName(t.today, p))}.</p>
+      <p class="c-help">${draft ? '<b>Plan en borrador (sin activar).</b> Así se vería el seguimiento del ' : isSheetPlan(p) ? 'Programa de la hoja: ' : 'Plan activo: '}${isSheetPlan(p) ? '' : `ciclo ${p.cycleNo ?? ''}, `}Semana 1 a ${p.cycleWeeks}. Hoy es ${esc(dayName(t.today, p))}.</p>
     </section>`;
 }
 
 function summary(t: Tracking): string {
-  const due = t.visits.filter((v) => !v.slot.extra && v.slot.day <= t.today);
+  const all = t.visits.filter((v) => !v.slot.extra && v.slot.day <= t.today);
+  const due = judged(all);
+  const gone = all.length - due.length;
   const c = counts(due);
   const cov = t.coverage;
   const pct = cov.inSorting ? cov.confirmedInSorting / cov.inSorting : 0;
@@ -153,7 +159,7 @@ function summary(t: Tracking): string {
         <div class="c-cell"><span>Otro rol</span><b class="c-num">${fmtInt(c.other)}</b></div>
         <div class="c-cell"><span>Pendientes</span><b class="c-num">${fmtInt(c.pending)}</b></div>
       </div>
-      <span class="ic-small">Ubicaciones programadas hasta hoy: ${fmtInt(due.length)}. Hecha = el rol asignado confirmó al menos ${Math.round(Number(t.thresholds.done_ratio) * 100)}% de los SKUs esperados con stock ese día (o antes en la semana); tarde = hasta ${t.thresholds.late_window_days} días hábiles después.</span>
+      <span class="ic-small">Ubicaciones programadas hasta hoy: ${fmtInt(due.length)}. Hecha = el rol asignado confirmó al menos ${Math.round(Number(t.thresholds.done_ratio) * 100)}% de los SKUs esperados con stock ese día (o antes en la semana); tarde = hasta ${t.thresholds.late_window_days} días hábiles después.${gone ? ` ${gone === 1 ? 'Otra visita no se cuenta: su ubicación' : `Otras ${fmtInt(gone)} visitas no se cuentan: su ubicación`} no está en el sorting.` : ''}</span>
     </section>`;
 }
 
@@ -165,17 +171,18 @@ function byShelf(st: State): string {
     <button class="c-chip${st.filter === 'all' ? ' is-active' : ''}" data-filter="all">Todos</button>
     <button class="c-chip${st.filter === 'todo' ? ' is-active' : ''}" data-filter="todo">Solo pendientes y tarde</button></div>`;
   const rows = groups(t).map((g) => {
-    const vs = g.units.flatMap((u) => u.visits.filter((v) => v.slot.day <= t.today));
+    const vs = judged(g.units.flatMap((u) => u.visits.filter((v) => v.slot.day <= t.today)));
+    const gone = g.units.every((u) => !u.inSorting);
     const c = counts(vs);
     if (st.filter === 'todo' && c.pending + c.overdue === 0) return '';
     const open = st.open.has(g.name);
     const name = /^[A-ZÑ0-9]{1,3}$/i.test(g.name) ? `Pasillo ${g.name}` : g.name;
     const meta = [
       `${fmtInt(g.units.length)} ${g.units.length === 1 ? 'ubicación' : 'ubicaciones'}`,
-      vs.length ? `${fmtInt(c.done + c.late + c.other)}/${fmtInt(vs.length)} hechas` : 'nada programado hasta hoy',
+      gone ? 'no está en el sorting' : vs.length ? `${fmtInt(c.done + c.late + c.other)}/${fmtInt(vs.length)} hechas` : 'nada programado hasta hoy',
       c.overdue ? `${fmtInt(c.overdue)} tarde` : '',
     ].filter(Boolean).join(' · ');
-    const units = open ? `<div class="ic-shelves">${g.units.filter((u) => st.filter === 'all' || u.visits.some((v) => v.slot.day <= t.today && (v.result.status === 'pending' || v.result.status === 'overdue'))).map((u) => shelfCard(t, u)).join('')}</div>` : '';
+    const units = open ? `<div class="ic-shelves">${g.units.filter((u) => st.filter === 'all' || judged(u.visits).some((v) => v.slot.day <= t.today && (v.result.status === 'pending' || v.result.status === 'overdue'))).map((u) => shelfCard(t, u)).join('')}</div>` : '';
     return `<div class="ic-aisle${open ? ' is-open' : ''}">
       <button class="c-list-row" data-aisle="${esc(g.name)}" aria-expanded="${open}"><span class="c-list-row-title">${esc(name)}</span><span class="c-list-row-meta c-num">${esc(meta)}</span><span class="ic-chev${open ? ' is-open' : ''}" aria-hidden="true">›</span></button>
       ${units}</div>`;
@@ -225,10 +232,11 @@ function byDay(st: State): string {
   const future = st.day > t.today;
   const cards = t.roles.filter((r) => byRole.has(r.role_key)).map((r) => {
     const vs = byRole.get(r.role_key)!.sort((a, b) => a.unit.walkRank - b.unit.walkRank);
-    const c = counts(vs);
+    const can = judged(vs);
+    const c = counts(can);
     return `
       <section class="c-card ic-card">
-        <div class="c-between"><h2 class="ic-subhead ic-mt0">${esc(r.label)}</h2><span class="c-num ic-nowrap ic-small"><b>${fmtInt(c.done + c.late + c.other)}</b> de ${fmtInt(vs.length)} hechas</span></div>
+        <div class="c-between"><h2 class="ic-subhead ic-mt0">${esc(r.label)}</h2><span class="c-num ic-nowrap ic-small"><b>${fmtInt(c.done + c.late + c.other)}</b> de ${fmtInt(can.length)} hechas</span></div>
         <ul class="ic-daylist">${vs.map((v) => `
           <li><span class="ic-daylist-key"><b class="ic-nowrap">${esc(v.unit.unitKey)}</b><span class="ic-muted ic-small c-num ic-nowrap">${fmtInt(v.result.byAnyone)} de ${fmtInt(v.result.skus)} SKUs confirmados${v.slot.extra ? ' · bloque extra' : ''}</span></span>${future && v.result.status === 'pending' ? '<span class="ic-muted ic-small">programada</span>' : statusTag(t, v)}</li>`).join('')}</ul>
       </section>`;
@@ -242,7 +250,7 @@ function byDay(st: State): string {
 
 function pendientes(st: State): string {
   const t = st.t;
-  const due = t.visits.filter((v) => !v.slot.extra && v.slot.day <= t.today);
+  const due = judged(t.visits).filter((v) => !v.slot.extra && v.slot.day <= t.today);
   const owners = t.roles.map((r) => {
     const vs = due.filter((v) => v.slot.role === r.role_key);
     const overdue = vs.filter((v) => v.result.status === 'overdue');

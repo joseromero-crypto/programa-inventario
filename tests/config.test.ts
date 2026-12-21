@@ -51,7 +51,7 @@ describe('ic-admin access', () => {
     for (const b of [
       { action: 'save_priorities', hub_slug, rules: [], picks: [] }, { action: 'copy_priorities', hub_slug, to: ['mh-cumbres'] },
       { action: 'save_location_rules', hub_slug, rules: [] }, { action: 'set_hub_pin', hub_slug, pin: null },
-      { action: 'activate', plan_id: 1 }, { action: 'close_apply', plan_id: 1 },
+      { action: 'activate', plan_id: 1 }, { action: 'close_apply', plan_id: 1 }, { action: 'import_program', plan: { hub_slug } },
     ]) expect(await send(b, HUB_PIN)).toBe(403);
     expect(writes()).toEqual([]);
   });

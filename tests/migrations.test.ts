@@ -413,3 +413,40 @@ describe('migration 0012 on PGlite', () => {
     for (const f of ['ic_stock_date(text)', 'ic_sku_stock(text)', 'ic_source_freshness()', 'ic_conf_for_plan(text, date, date)']) expect((await one<{ ok: boolean }>(`select has_function_privilege('anon', 'public.${f}', 'execute') ok`)).ok).toBe(true);
   });
 });
+
+describe('migration 0013 on PGlite: programs imported from the sheets', () => {
+  const call = async (p: unknown) => (await one<{ r: { plan_id: number; cycle_no: number; previous_plan: number | null; units: number } }>(`select public.ic_plan_import($1::jsonb, 'test') r`, [JSON.stringify(p)])).r;
+  const sheet = async () => ({ ...(await draftPayload('2026-12-08', '2026-12-09')), hub_slug: 'mh-zapopan', generator_version: 'hoja-1', cycle_start: '2026-12-07' });
+  const status = async (id: number) => (await one<{ status: string }>(`select status from public.ic_plans where id = $1`, [id])).status;
+
+  it('becomes the active plan without touching the draft, and importing again replaces the import', async () => {
+    const draft = (await one<{ r: { plan_id: number } }>(`select public.ic_plan_save_draft($1::jsonb, 'test') r`, [JSON.stringify({ ...(await sheet()), generator_version: 'v1.0.0' })])).r.plan_id;
+    const a = await call(await sheet());
+    expect(a).toMatchObject({ cycle_no: 1, previous_plan: null, units: 3 });
+    const b = await call(await sheet());
+    expect(b).toMatchObject({ cycle_no: 1, previous_plan: a.plan_id });
+    expect([await status(draft), await status(a.plan_id), await status(b.plan_id)]).toEqual(['draft', 'closed', 'active']);
+
+    await expect(db.query(`insert into public.ic_week_closes (plan_id, week, sorting_version) values ($1, 1, 'v1')`, [b.plan_id])).rejects.toThrow(/IC_SHEET_PLAN/);
+
+    // Going live: the draft is activated, and from then on the sheet can't replace it.
+    await db.query(`select public.ic_plan_activate($1, 'test')`, [draft]);
+    expect(await status(b.plan_id)).toBe('closed');
+    await expect(call(await sheet())).rejects.toThrow(/IC_ACTIVE_GENERATED/);
+    expect(await status(draft)).toBe('active');
+  });
+  it('refuses a generated plan, an unknown hub and an empty program, and leaves nothing behind', async () => {
+    const count = async () => Number((await one<{ n: string }>(`select count(*) n from public.ic_plans`)).n);
+    const before = await count();
+    const p = { ...(await sheet()), hub_slug: 'mh-condesa' };
+    await expect(call({ ...p, generator_version: 'v1.0.0' })).rejects.toThrow(/IC_NOT_SHEET/);
+    await expect(call({ ...p, hub_slug: 'mh-nada' })).rejects.toThrow(/IC_HUB_UNKNOWN/);
+    await expect(call({ ...p, slots: p.slots.map((s) => ({ ...s, items: [] })) })).rejects.toThrow(/IC_EMPTY_PLAN/);
+    expect(await count()).toBe(before);
+  });
+  it('is closed to anon', async () => {
+    for (const f of ['ic_plan_import(jsonb, text)', 'ic_plan_insert_slots(bigint, text, jsonb)']) {
+      expect((await one<{ ok: boolean }>(`select has_function_privilege('anon', 'public.${f}', 'execute') ok`)).ok).toBe(false);
+    }
+  });
+});

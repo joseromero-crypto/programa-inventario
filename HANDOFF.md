@@ -8,6 +8,22 @@ The sorting isn't final. Build the skeleton: the app must work from whatever dat
 coverage table and suggested move in these notes and in the spec is provisional: don't design for it, report it or ask Jose to act on it.
 He will say when the data is correct; drafts are generated then.
 
+## 2026-12-21 — the hubs' sheets can be imported as the active plan (built, not live)
+**Not applied yet: migration 0013 and the `ic-admin` deploy** (ask Jose). Order: migration → function → Jose pushes → import with Jose's PIN.
+Agreed with Jose, to test with the real programs without touching the plan setup. Three pieces, no separate test mode; this is the first.
+- **Administración › Programas** (`src/pages/programas.ts`): one "Control estantes" .xlsx per hub, the Monday its Semana 1 began (proposed: two
+  weeks before this week, 2026-12-07; **not confirmed by Jose**), a check of what will be imported, then "Importar". Refuses another hub's file.
+- **Reading it** (`src/lib/xlsx.ts`, `src/lib/plan/program.ts`): Calendario is the source, Programa estantes a cross-check. Anything it doesn't
+  understand stops the import and names the row. "E5-2" = aisle E, rack 5, **level 2** (Jose); "1-1" = aisle 1, rack 1.
+- **Racks split by level** (`src/lib/plan/levels.ts`): "E-5 nivel 2" tracks only that level's products. Products with no level in the sorting go to
+  "E-5 (sin nivel asignado)", which is listed and judged against nobody. Used only for imported plans.
+- **Places without products in the sorting** keep the sheet's name and show as such. Seguimiento no longer counts them as pending (any plan).
+- **Imported plans** have `generator_version` `hoja-1` (`isSheetPlan`). Plan calls them "Programa de la hoja" and has no weekly close for them; the
+  database refuses it too. Importing again replaces the import. Drafts are never touched, and an import never replaces a plan generated in the app.
+- Checked with the seven real sheets on the live sorting and confirmations, read-only, with the save faked in the browser tab.
+- **Next, agreed:** "Ver borrador en pantallas" (Mi día and Seguimiento show the draft, only in that tab, with a banner); "Editar plan activo"
+  (copy to a draft, change from today on, publish); Plan shows drafts only after a PIN, and Seguimiento only the active plan outside the preview.
+
 ## 2026-12-18 — phase 4 built: Desempeño and recommended capacity
 No migration or deploy: both read `ic_conf_for_plan`. Tests with made-up data in `tests/desempeno.test.ts`.
 - **Desempeño** (`src/pages/desempeno.ts`, `src/lib/desempeno/`): a tab in **Administración** with a hub selector, behind the admin PIN (Jose).
