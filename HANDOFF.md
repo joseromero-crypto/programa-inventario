@@ -8,8 +8,11 @@ The sorting isn't final. Build the skeleton: the app must work from whatever dat
 coverage table and suggested move in these notes and in the spec is provisional: don't design for it, report it or ask Jose to act on it.
 He will say when the data is correct; drafts are generated then.
 
-## 2026-12-21 — the hubs' sheets can be imported as the active plan (built, not live)
-**Not applied yet: migration 0013 and the `ic-admin` deploy** (ask Jose). Order: migration → function → Jose pushes → import with Jose's PIN.
+## 2026-12-21 — the hubs' sheets are the active plans (live)
+**Migration 0013 is applied, `ic-admin` is deployed, and the seven programs are imported on `armado-ch` (2026-12-21, at Jose's request).** Plans 3–9,
+sent with the CLI calling `ic_plan_import` (no PIN; log actor `claude-code`). Contry's draft (plan 2) is unchanged. Checked live in all seven hubs.
+**Left for Jose:** push. Until then the published site shows split racks ("E-5 nivel 2") as not in the sorting.
+Activating a generated draft closes that hub's sheet program, and the sheet can't be imported again over it.
 Agreed with Jose, to test with the real programs without touching the plan setup. Three pieces, no separate test mode; this is the first.
 - **Administración › Programas** (`src/pages/programas.ts`): one "Control estantes" .xlsx per hub, the Monday its Semana 1 began (proposed: two
   weeks before this week, 2026-12-07; **not confirmed by Jose**), a check of what will be imported, then "Importar". Refuses another hub's file.
