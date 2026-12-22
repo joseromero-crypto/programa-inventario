@@ -20,7 +20,7 @@ const LOGINS: LoginCfg[] = [
 ];
 const ask = (text: string, o: Partial<DailyInput> = {}) => parseDaily({ csv: text, hub: HUBS[0]!, date: '2030-01-08', hubs: HUBS, logins: LOGINS, categories: new Map([['AAA004', '3. Graneles y abarrotes']]), currentRows: 0, ...o });
 const good = [
-  item('AAA001', '5', { ...conf('aux.inventario.uno@x.test', '2030-01-08T06:27:17.761-06:00', '0'), Notas: 'una, con coma\ny salto', 'Delta (MANUAL - AUTO)': '-5' }),
+  item('AAA001', '5', { ...conf('aux.inventario.uno@x.test', '2030-01-08T06:27:17.761-06:00', '0'), Notas: 'una, con coma\ny salto', 'Delta (MANUAL - AUTO)': '-5', 'Confirmación [MANUAL]': '0' }),
   item('AAA002', '1.4000000000000001'),
   item('AAA003', '0', conf('aux.turno.uno@x.test', '2030-01-08T19:30:00.000-06:00')),
   item('AAA004', '2', conf('aux.calidad.uno@x.test', '2030-01-08T10:00:00.000-06:00')),
@@ -42,11 +42,11 @@ describe('daily file', () => {
     expect(f.rows).toBe(5);
     expect(f.events.map((e) => [e.sku, e.role_key])).toEqual([['AAA001', 'aux_inv'], ['AAA003', 'lider_pm'], ['AAA004', 'aux_rec'], ['AAA005', 'extra']]);
     // The same key the Sheet bridge builds, so a row that came both ways is stored once.
-    expect(f.events[0]).toMatchObject({ qty_manual: 0, qty_auto: 5, delta: -5, notas: 'una, con coma\ny salto', event_ts: '2030-01-08T12:27:17.761Z', src_key: 'mh-uno|AAA001|2030-01-08T12:27:17.761Z' });
+    expect(f.events[0]).toMatchObject({ qty_manual: 0, qty_conf: 0, qty_auto: 5, delta: -5, notas: 'una, con coma\ny salto', event_ts: '2030-01-08T12:27:17.761Z', src_key: 'mh-uno|AAA001|2030-01-08T12:27:17.761Z' });
     expect(f.stock[1]).toEqual(['AAA002', 1.4, '[X-1-2]', 0, null, 1]);
     expect(f.stock[4]![1]).toBeNull();
   });
-  it("waste isn't an inventory difference: delta + Merma, like the Sheet's Delta Final", () => {
+  it("waste isn't an inventory difference: delta + Merma", () => {
     const at = conf('aux.inventario.uno@x.test', '2030-01-08T10:00:00.000-06:00');
     const f = ask(csv([['AAA001', '-4', '4'], ['AAA002', '-7', '8'], ['AAA003', '-0.976', '0.769'], ['AAA004', '-2', ''], ['AAA005', '', '3']]
       .map(([sku, d, m]) => item(sku!, '5', { ...at, 'Delta (MANUAL - AUTO)': d!, Merma: m! }))));

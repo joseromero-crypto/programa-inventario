@@ -2,7 +2,7 @@
 // capacity, last 4 weeks, and planned vs confirmed racks of the active plan. Only Retool's data counts.
 // A draft is never used to judge anyone.
 import { fetchRecent, type Recent } from '../lib/desempeno/data';
-import { deltaLines, fetchDeltas, totalDeltas, type Deltas, type DeltaSum, type DeltaTop } from '../lib/desempeno/deltas';
+import { deltaLines, deltasBy, deltaShare, fetchDeltas, totalDeltas, type DeltaFixed, type DeltaGroup, type DeltaHalf, type Deltas, type DeltaSum, type DeltaTop } from '../lib/desempeno/deltas';
 import { perWorkedDay, planStats, type DayCount, type PlanStats } from '../lib/desempeno/stats';
 import { fetchHubConfig, type RoleRow } from '../lib/plan/inputs';
 import { fetchActivePlanHead, fetchPlan } from '../lib/plan/store';
@@ -108,36 +108,53 @@ const LINE = { more: 'Positivos', less: 'Negativos', all: 'Absoluto', net: 'Neto
 const money = (n: number) => `${Math.round(n) < 0 ? '−' : ''}$${fmtInt(Math.abs(Math.round(n)))}`;
 const pct1 = (n: number) => `${(n * 100).toFixed(1)}%`;
 
+const CAT = { fyv: 'Frutas y verduras', carnes: 'Carnes', abarrotes: 'Abarrotes' } as const;
+const share1 = (n: number | null) => (n === null ? '' : `${n < 0 ? '−' : ''}${pct1(Math.abs(n))}`);
+
 function deltaTable(s: DeltaSum): string {
-  return `<table class="ic-deltas"><thead><tr><th scope="col">Diferencias</th><th scope="col">% de conf.</th><th scope="col">Dinero</th></tr></thead>
-    <tbody>${deltaLines(s).map((l) => `<tr><th scope="row">${LINE[l.key]}</th><td class="c-num">${l.share === null ? '' : pct1(l.share)}</td><td class="c-num">${money(l.money)}</td></tr>`).join('')}</tbody></table>
-    ${s.no_price ? `<p class="c-help">${fmtInt(s.no_price)} ${s.no_price === 1 ? 'diferencia no tiene precio y no está' : 'diferencias no tienen precio y no están'} en el dinero.</p>` : ''}`;
+  return `<table class="ic-deltas"><thead><tr><th scope="col">Diferencias</th><th scope="col">% de lo esperado</th><th scope="col">Dinero</th></tr></thead>
+    <tbody>${deltaLines(s).map((l) => `<tr><th scope="row">${LINE[l.key]}</th><td class="c-num">${share1(l.share)}</td><td class="c-num">${money(l.money)}</td></tr>`).join('')}</tbody></table>
+    ${s.no_price ? `<p class="c-help">${fmtInt(s.no_price)} ${s.no_price === 1 ? 'diferencia no tiene precio en Masterview y no está' : 'diferencias no tienen precio en Masterview y no están'} en el dinero.</p>` : ''}`;
 }
 
-/** What was counted against what the system said, for the hub and per person. */
+const catTable = (groups: DeltaGroup[]) => `
+  <table class="ic-deltas"><thead><tr><th scope="col">Categoría</th><th scope="col">Confirm.</th><th scope="col">% absoluto</th></tr></thead>
+    <tbody>${(['fyv', 'carnes', 'abarrotes', null] as const).flatMap((k) => deltasBy(groups, (g) => g.cat).filter((c) => c.key === k))
+    .map((c) => `<tr><th scope="row">${c.key ? CAT[c.key] : 'Sin categoría'}</th><td class="c-num">${fmtInt(c.sum.n)}</td><td class="c-num">${share1(deltaShare(c.sum))}</td></tr>`).join('')}</tbody></table>`;
+
+/** What was counted against what the system said, for the hub, per category and per person. */
 function deltasCard(d: Deltas | Error | null, roles: RoleRow[]): string {
   if (d === null) return '';
   if (d instanceof Error) return errorBox('No se pudieron cargar los deltas', d.message);
-  const total = totalDeltas(d.people);
-  if (total.n === 0) return '';
+  const card = (body: string) => `<section class="c-card ic-card"><h2 class="ic-subhead ic-mt0">Deltas</h2>${body}</section>`;
+  const total = totalDeltas(d.groups);
+  if (total.n === 0) return card('<p class="c-help">Todavía no hay archivos diarios de este hub en las últimas 4 semanas.</p>');
+  const since = `${fmtInt(total.n)} confirmaciones de ${fmtInt(d.days)} ${d.days === 1 ? 'día' : 'días'} con archivo diario, desde el ${esc(formatDay(d.first!))}; ${fmtInt(total.diff)} con diferencia.`;
+  if (total.expected === 0) return card(`<p class="c-help">${since}</p><p class="c-help"><b>Faltan los precios de Masterview,</b> así que todavía no se puede calcular el dinero ni el %.</p>`);
+
+  const line = (h: DeltaHalf, unit: string) => `${personName(roles, h.role, h.who)}, ${formatDay(h.day)} · ${h.delta > 0 ? '+' : '−'}${fmtInt(Math.abs(h.delta))} ${unit}`;
+  const note = (n: string | null) => (n ? `<span class="ic-when">Nota: ${esc(n)}</span>` : '');
+  const top = (t: DeltaTop) => `<li><span class="ic-pick-name">${esc(t.name)}<span class="ic-when">${esc(line(t, t.unit))}</span>${note(t.note)}</span><b class="c-num ic-nowrap">${money(t.money)}</b></li>`;
+  const fixed = (f: DeltaFixed) => `<li><span class="ic-pick-name">${esc(f.name)}${f.halves.map((h) => `<span class="ic-when">${esc(line(h, f.unit))} · ${money(h.money)}</span>${note(h.note)}`).join('')}</span></li>`;
   // The first of the list is the largest: when it weighs this much it's usually a typo.
   const big = d.top[0] && Math.abs(d.top[0].money) >= 0.25 * (total.more_money + total.less_money) ? d.top[0] : null;
-  const people = [...d.people].map((p) => ({ p, abs: p.more_money + p.less_money })).sort((a, b) => b.abs - a.abs).map(({ p, abs }) => `
+  const people = deltasBy(d.groups, (g) => `${g.role}|${g.name ?? ''}`).sort((a, b) => b.sum.more_money + b.sum.less_money - a.sum.more_money - a.sum.less_money).map(({ groups, sum }) => `
     <details class="ic-exc">
-      <summary><span>${esc(personName(roles, p.role, p.name))}<span class="ic-when">${fmtInt(p.n)} confirmaciones</span></span><span class="c-num ic-nowrap">${pct1((p.more + p.less) / p.n)} <span class="ic-muted">· ${money(abs)}</span></span></summary>
-      ${deltaTable(p)}
+      <summary><span>${esc(personName(roles, groups[0]!.role, groups[0]!.name))}<span class="ic-when">${fmtInt(sum.n)} confirmaciones</span></span><span class="c-num ic-nowrap">${share1(deltaShare(sum))} <span class="ic-muted">· ${money(sum.more_money + sum.less_money)}</span></span></summary>
+      ${deltaTable(sum)}
+      ${catTable(groups)}
     </details>`).join('');
-  const top = (t: DeltaTop) => `<li><span class="ic-pick-name">${esc(t.name)}<span class="ic-when">${esc(`${personName(roles, t.role, t.who)}, ${formatDay(t.day)} · ${t.delta > 0 ? '+' : '−'}${Math.abs(t.delta)} ${t.unit}`)}</span></span><b class="c-num ic-nowrap">${money(t.money)}</b></li>`;
-  return `
-    <section class="c-card ic-card">
-      <h2 class="ic-subhead ic-mt0">Deltas</h2>
-      <p class="c-help">Últimas 4 semanas, ${fmtInt(total.n)} confirmaciones. Positivo: se contó más de lo que decía el sistema. Negativo: se contó menos. Absoluto suma los dos; neto los resta. El % es de confirmaciones, no de piezas. La merma (MNA) no cuenta como diferencia. En kilos, menos de 0.1 kg no cuenta como diferencia.</p>
+  return card(`
+      <p class="c-help">${since} El % es el dinero de las diferencias entre el dinero que el sistema esperaba. Positivo: se contó más. Negativo: se contó menos. La merma (MNA) no cuenta como diferencia.</p>
       ${deltaTable(total)}
-      ${big ? `<p class="c-help"><b>Una sola diferencia es ${fmtPct(Math.abs(big.money) / (total.more_money + total.less_money))} del absoluto:</b> ${esc(big.name)}, ${money(big.money)} el ${esc(formatDay(big.day))}. Revisa si fue un error de captura.</p>` : ''}
-      <h3 class="ic-subhead">Por persona <span class="ic-muted">% con diferencia y dinero en absoluto</span></h3>
+      ${big ? `<p class="c-help"><b>Una sola diferencia es ${fmtPct(Math.abs(big.money) / (total.more_money + total.less_money))} del absoluto:</b> ${esc(big.name)}, ${money(big.money)} el ${esc(formatDay(big.day))}. ${big.note ? `Nota: ${esc(big.note)}` : 'No tiene nota. Revisa si fue un error de captura.'}</p>` : ''}
+      ${catTable(d.groups)}
+      <h3 class="ic-subhead">Por persona <span class="ic-muted">% y dinero en absoluto</span></h3>
       <div>${people}</div>
       ${d.top.length ? `<details class="ic-exc"><summary><span>Las ${fmtInt(d.top.length)} diferencias de más dinero</span></summary><ul class="ic-prods">${d.top.map(top).join('')}</ul></details>` : ''}
-    </section>`;
+      ${d.fixed.length ? `<details class="ic-exc"><summary><span>Errores corregidos<span class="ic-when">No están en los totales</span></span><span class="c-num">${fmtInt(d.fixed.length)}</span></summary>
+        <p class="c-help">El mismo producto con una diferencia y, en 7 días o menos, otra casi igual en sentido contrario. Las dos de $300 o más.</p>
+        <ul class="ic-prods">${d.fixed.map(fixed).join('')}</ul></details>` : ''}`);
 }
 
 // ───────────── Registro de inventario ─────────────

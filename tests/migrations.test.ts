@@ -579,21 +579,56 @@ describe('migration 0014 on PGlite: flags, stock of a past day, half-loaded days
   });
 });
 
-// ───────────── 0018: deltas ─────────────
-describe('migration 0018 on PGlite', () => {
-  it('ic_deltas: Retool\'s delta, the Sheet\'s $ or the latest price, small kg differences out, no e-mails', async () => {
-    await db.exec(`insert into public.ic_conf_events (hub_slug, sku, login, role_key, local_date, event_ts, qty_manual, qty_auto, delta, delta_money, kg_pz, src_key) values
-      ('mh-condesa', 'DLT001', 'aux.inventario.x@x.test', 'aux_inv', '2031-03-03', '2031-03-03T16:00Z', 10, 7, 2, 40, 'Pz', 'd1'),
-      ('mh-condesa', 'DLT001', 'aux.inventario.x@x.test', 'aux_inv', '2031-03-04', '2031-03-04T16:00Z', 5, 5, -3, null, 'Pz', 'd2'),
-      ('mh-condesa', 'DLT002', 'aux.inventario.x@x.test', 'aux_inv', '2031-03-04', '2031-03-04T16:01Z', 5, 9, 0, 0, 'Pz', 'd3'),
-      ('mh-condesa', 'DLT003', 'ana.ruiz@x.test', 'extra', '2031-03-04', '2031-03-04T16:02Z', 5, 5, -0.05, -1, 'Kg', 'd4'),
-      ('mh-condesa', 'DLT004', 'ana.ruiz@x.test', 'extra', '2031-03-04', '2031-03-04T16:03Z', 5, 5, 1, null, 'Pz', 'd5')`);
-    const { r } = await one<{ r: { people: unknown[]; top: { sku: string; money: number }[] } }>(`select public.ic_deltas('mh-condesa', '2031-03-01', '2031-03-05') r`);
-    expect(r.people).toEqual([
-      { role: 'aux_inv', name: null, n: 3, more: 1, less: 1, more_money: 40, less_money: 60, no_price: 0 },
-      { role: 'extra', name: 'Ana Ruiz', n: 2, more: 1, less: 0, more_money: 0, less_money: 1, no_price: 1 },
+// ───────────── 0018, 0020: deltas ─────────────
+describe('ic_deltas on PGlite (0020: daily files and Masterview prices)', () => {
+  type R = { days: number; first: string; groups: Record<string, unknown>[]; top: { sku: string; money: number; note: string | null }[]; fixed: { sku: string; halves: { money: number; note: string | null }[] }[] };
+  const deltas = async (from: string, to: string) => (await one<{ r: R }>(`select public.ic_deltas('mh-condesa', $1, $2) r`, [from, to])).r;
+  let k = 0;
+  const add = (sku: string, day: string, conf: number | null, delta: number | null, o: { role?: string; login?: string; kg?: boolean; note?: string } = {}) =>
+    db.query(`insert into public.ic_conf_events (hub_slug, sku, login, role_key, local_date, event_ts, qty_conf, delta, delta_money, kg_pz, notas, src_key)
+      values ('mh-condesa', $1, $2, $3, $4, $4::date + interval '16 hours', $5, $6, 9999, $7, $8, $9)`,
+    [sku, o.login ?? 'aux.inventario.x@x.test', o.role ?? 'aux_inv', day, conf, delta, o.kg ? 'Kg' : 'Pz', o.note ?? null, `dlt${k++}`]);
+
+  it('uses the city price, the $ expected, and only rows of a daily file; no e-mails', async () => {
+    await db.exec(`insert into public.mv_product_city (sku, city, raw) values
+      ('DLT001', 'Monterrey', '{"Source Price (Sin IVA)":"99"}'), ('DLT001', 'CDMX', '{"Source Price (Sin IVA)":"10"}'),
+      ('DLT002', 'Monterrey', '{"Source Price (Sin IVA)":"2.5"}'), ('DLT002', 'CDMX', '{"Source Price (Sin IVA)":"-"}')`);
+    await add('DLT001', '2031-03-03', 24, -6);
+    await add('DLT001', '2031-03-04', null, -50); // came through the Sheet: no qty_conf, not counted
+    await add('DLT002', '2031-03-04', 0, 4); // the system had less than nothing: expected 0
+    await add('DLT002', '2031-03-05', 10, 0.05, { kg: true, role: 'extra', login: 'ana.ruiz@x.test', note: 'avisar a jefe@x.test hoy' });
+    await add('DLT003', '2031-03-05', 5, 1, { role: 'extra', login: 'ana.ruiz@x.test' });
+    const r = await deltas('2031-03-01', '2031-03-05');
+    expect(r).toMatchObject({ days: 3, first: '2031-03-03', fixed: [] });
+    expect(r.groups).toEqual([
+      { role: 'aux_inv', name: null, cat: null, n: 2, diff: 2, more_money: 10, less_money: 60, expected: 300, no_price: 0 },
+      { role: 'extra', name: 'Ana Ruiz', cat: null, n: 2, diff: 1, more_money: 0.13, less_money: 0, expected: 24.88, no_price: 1 },
     ]);
-    expect(r.top.map((t) => [t.sku, t.money])).toEqual([['DLT001', -60], ['DLT001', 40], ['DLT003', -1]]);
+    expect(r.top.map((t) => [t.sku, t.money, t.note])).toEqual([['DLT001', -60, null], ['DLT002', 10, null], ['DLT002', 0.13, 'avisar a  hoy']]);
     expect(JSON.stringify(r)).not.toMatch(/@/);
+  });
+  it('an error and its correction leave the totals together, and are listed', async () => {
+    await db.exec(`insert into public.mv_product_city (sku, city, raw) select s, 'CDMX', '{"Source Price (Sin IVA)":"10"}' from unnest(array['PAR1','PAR2','PAR3','PAR4','PAR5']) s`);
+    await add('PAR1', '2031-05-05', 800, 750, { note: 'error de captura' }); // Monday
+    await add('PAR1', '2031-05-06', 50, 2); // a small one in between doesn't break it
+    await add('PAR1', '2031-05-07', 50, -735);
+    await add('PAR1', '2031-05-08', 800, 740); // a third one: the 2nd is already used
+    await add('PAR2', '2031-05-05', 10, 100); await add('PAR2', '2031-05-06', 10, -80); // not close enough
+    await add('PAR3', '2031-05-05', 10, -14413, { note: 'se multiplicó por la caja' }); // no other half
+    await add('PAR4', '2031-05-05', 10, 20); await add('PAR4', '2031-05-06', 10, -20); // under $300
+    await add('PAR5', '2031-05-01', 100, 100); await add('PAR5', '2031-05-09', 1, -100); // 8 days
+    const r = await deltas('2031-05-01', '2031-05-10');
+    expect(r.fixed.map((f) => [f.sku, f.halves.map((h) => [h.money, h.note])])).toEqual([['PAR1', [[7500, 'error de captura'], [-7350, null]]]]);
+    expect(r.top[0]).toMatchObject({ sku: 'PAR3', money: -144130, note: 'se multiplicó por la caja' });
+    expect(r.groups[0]).toMatchObject({ n: 11, diff: 9, more_money: 7400 + 20 + 1000 + 200 + 1000, less_money: 800 + 144130 + 200 + 1000 });
+    // The first half is before the window: the correction still leaves the totals.
+    expect((await deltas('2031-05-07', '2031-05-07'))).toMatchObject({ groups: [{ n: 1, diff: 0, less_money: 0 }], fixed: [{ sku: 'PAR1' }] });
+  });
+  it("the daily file's numbers replace the ones the Sheet brought", async () => {
+    const e = { sku: 'FIL1', barcode: null, login: 'x@x.test', role_key: 'aux_inv', event_ts: '2026-01-05T16:00:00.000Z', qty_manual: 2, qty_conf: 120, qty_auto: 117, qty_app: 117, delta: -7, categoria: null, tiers: null, kg_pz: 'Pz', notas: 'mna', src_key: 'fil1' };
+    await db.query(`insert into public.ic_conf_events (hub_slug, sku, login, role_key, local_date, event_ts, qty_manual, delta, delta_money, src_key) values ('mh-condesa', 'FIL1', 'x', 'lider_am', '2026-01-05', $1, 2, -9, -90, 'fil1')`, [e.event_ts]);
+    const p = JSON.stringify({ hub_slug: 'mh-condesa', local_date: '2026-01-05', route: 'auto', rows_in: 1, file_path: 'x', events: [e], stock: [] });
+    expect((await one<{ r: unknown }>(`select public.ic_daily_load($1::jsonb) r`, [p])).r).toMatchObject({ confirmed: 1, new: 0 });
+    expect(await one(`select role_key, qty_conf::float, delta::float, delta_money, notas from public.ic_conf_events where src_key = 'fil1'`)).toEqual({ role_key: 'lider_am', qty_conf: 120, delta: -7, delta_money: null, notas: 'mna' });
   });
 });

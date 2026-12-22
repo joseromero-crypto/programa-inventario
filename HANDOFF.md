@@ -21,15 +21,19 @@ The screens need his push.
   Never the rack next to its own (H-1 and H-2): too close to say (Jose).
   Covers wrong rack, sin estante and no position. Computer lists and zeros are left out. The rules are in the file's header. Nothing is stored: it leaves when
   the sorting changes. Tested first on Nov 10–Dec 18: the guess matches the sorting 98% of the time, so the rest are the candidates.
-- **Desempeño › Deltas** (`ic_deltas`, `src/lib/desempeno/deltas.ts`), first version, Jose will say how he wants it: positive, negative, absolute and net, as % of
-  confirmations and $, for the hub and per person, plus the 10 differences of most $. Uses Retool's `delta`; `qty_manual - qty_auto` is wrong because `qty_auto` is the
-  end-of-day stock, sales included. Weighed products: under 0.1 kg isn't a difference.
-- **The $ is the Sheet's "Delta $"**, or the product's latest price in it (the daily file has no $). It is the source price: checked on 6 products
-  against the Sheet's "Source price" tab. Masterview's copy in Supabase has no price column; if the Sheet stops, new products have no $.
-- **Waste (MNA) isn't a difference (Jose):** delta + Merma. The Sheet's "Delta Final" already is that (11,111 rows with Merma, 0 exceptions). The daily file
-  brought the raw delta: fixed in `daily_file.ts`, **needs `ic-daily` redeployed**. Loaded before the fix: only Cumbres, Dec 17 (576 rows), still raw.
-- Contry's Cilantro −14,413 (Dec 7) corrects a capture error of Dec 6 (its note in the Sheet: pieces multiplied by the box factor). Its positive half isn't in
-  the data: there are no Contry rows for Dec 6. The bridge doesn't bring the Sheet's "Notas".
+- **Desempeño › Deltas** (`ic_deltas`, `src/lib/desempeno/deltas.ts`). **Never from the Sheet (Jose):** daily files + Masterview only; the Sheet was read once to copy
+  his boss's formula (tab "Desempeño auxiliares"). **Not live yet: needs, in order,** migration 0020, `ic-daily` redeployed, the loaded files sent again (7 hubs Dec 18,
+  Cumbres Dec 17: its CSV is only in the bucket `ic-registros`), and the prices (below). Then push. 0020 before the push, or the card fails.
+  - % = |delta $| / $ expected; expected = (counted − delta) × price, never under 0. delta = Retool's + Merma (MNA). price = Source Price **Sin IVA**.
+    Checked with the 7 files of Dec 18 against his Sheet: Avícola 4.86% both; the others within 0.5 points, Guadalupe 1.0 (same deltas, newer prices in his).
+    He prices every hub with one list; we use each hub's city (626 products differ).
+  - Prices: `calii-invoice-reader` drops them. Its `MV_CITY_COLUMNS` now keeps "Source Price (Sin IVA)" (committed there, not pushed). After its deploy: Masterview screen ›
+    "Releer últimos archivos". Until then the card says the prices are missing.
+  - Error and correction (0020): same product, opposite signs, both ≥ $300, within 10%, up to 7 days: both leave the totals and are listed. No pair = it counts, with its note shown.
+    Contry's Cilantro −14,413 (Dec 7) has no pair: the error was on Dec 6, before the files start (Dec 7).
+  - History: only days with a file. The morning task fills Dec 7 on, up to 35 files a run.
+  - Under 0.1 kg isn't counted as "con diferencia"; its $ still adds up.
+- **The Sheet's nightly bridge should be turned off** (Jose, in Apps Script: delete the `daily` trigger). It still feeds confirmations of days without a file. Old rows stay.
 - Checked in the browser at phone width with real data and 0017's field approximated in the tab.
 
 ## 2026-12-21 — a confirmation of 0 doesn't count toward a rack's goal

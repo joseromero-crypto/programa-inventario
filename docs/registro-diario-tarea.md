@@ -1,7 +1,7 @@
 # Tarea diaria: Registro de inventario → app
 
 The prompt of the scheduled task `registro-inventario-diario`. Edit here, then update the task.
-Why: only this file says what had stock and nobody confirmed. The Sheet (nightly bridge) stays as the backup for confirmations.
+Why: only this file says what had stock and nobody confirmed. It is the source of confirmations and deltas; the Sheet is no longer used (Jose, 2026-12-21).
 Every day, weekends included (Jose: weekend confirmations may come, and Faltantes armador confirms daily). Runs at 7:30 on Jose's computer.
 Checked by hand on 2026-12-21 with Dec 18, all 7 hubs; a file downloaded for a past day has the same stock as one downloaded that week.
 

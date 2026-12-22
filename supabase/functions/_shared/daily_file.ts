@@ -41,6 +41,7 @@ export const COLUMNS = {
   login: 'Registrado por',
   event_ts: 'Actualización confirmación',
   qty_manual: 'Nro. de unidades [MANUAL]',
+  qty_conf: 'Confirmación [MANUAL]',
   qty_auto: 'Final [AUTO]',
   qty_app: 'Inv. disponible app',
   delta: 'Delta (MANUAL - AUTO)',
@@ -56,10 +57,10 @@ type Field = keyof typeof COLUMNS;
 
 export interface DailyEvent {
   sku: string; barcode: string | null; login: string; role_key: RoleKey; event_ts: string;
-  qty_manual: number | null; qty_auto: number | null; qty_app: number | null; delta: number | null;
+  qty_manual: number | null; qty_conf: number | null; qty_auto: number | null; qty_app: number | null; delta: number | null;
   categoria: string | null; tiers: string | null; kg_pz: string | null; notas: string | null; src_key: string;
 }
-/** Same as the Sheet's "Delta Final": waste (Merma) explains part of the difference, so it isn't an inventory error. */
+/** Waste (Merma) explains part of the difference, so it isn't an inventory error. */
 const withMerma = (delta: number | null, merma: number | null) => (delta === null ? null : r3(delta + (merma ?? 0)));
 
 /** [sku, Final, Posición armado, Recepción, Merma, Pedidos] */
@@ -148,7 +149,7 @@ export function parseDaily(a: DailyInput): DailyFile | { error: string } {
     events.set(src_key, {
       sku, barcode: get('barcode'), login, event_ts, categoria, src_key,
       role_key: attribute(login, null, categoria, ts, own, a.hub.turno_split),
-      qty_manual: r3(num(r[at.qty_manual])), qty_auto: qty, qty_app: r3(num(r[at.qty_app])), delta: withMerma(num(r[at.delta]), num(r[at.merma])),
+      qty_manual: r3(num(r[at.qty_manual])), qty_conf: r3(num(r[at.qty_conf])), qty_auto: qty, qty_app: r3(num(r[at.qty_app])), delta: withMerma(num(r[at.delta]), num(r[at.merma])),
       tiers: get('tiers'), kg_pz: get('kg_pz'), notas: get('notas'),
     });
   }

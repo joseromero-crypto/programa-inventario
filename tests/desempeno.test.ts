@@ -1,6 +1,6 @@
 // Desempeño and the recommended capacity. Everything here is made up.
 import { describe, expect, it } from 'vitest';
-import { deltaLines, totalDeltas, type DeltaSum } from '../src/lib/desempeno/deltas';
+import { deltaLines, deltasBy, deltaShare, totalDeltas, type DeltaGroup } from '../src/lib/desempeno/deltas';
 import { confirmedPerDay, perWorkedDay, planStats, recentWindow } from '../src/lib/desempeno/stats';
 
 const who: [string, string | null][] = [['aux_inv', null], ['lider_am', null], ['extra', 'Alguien']];
@@ -57,12 +57,19 @@ describe('planned vs confirmed', () => {
 });
 
 describe('deltas', () => {
-  it('adds people up; positive, negative, absolute and net', () => {
-    const p = (o: Partial<DeltaSum>): DeltaSum => ({ n: 0, more: 0, less: 0, more_money: 0, less_money: 0, no_price: 0, ...o });
-    const t = totalDeltas([p({ n: 60, more: 5, less: 10, more_money: 100, less_money: 250.5 }), p({ n: 40, more: 5, more_money: 50, no_price: 1 })]);
+  const g = (o: Partial<DeltaGroup>): DeltaGroup => ({ role: 'aux_inv', name: null, cat: 'fyv', n: 0, diff: 0, more_money: 0, less_money: 0, expected: 0, no_price: 0, ...o });
+  it('the % is $ of the differences over the $ expected', () => {
+    // Cumbres' FyV on 2026-12-17, as the boss's Sheet shows it: 46.83%.
+    expect(deltaShare(g({ more_money: 779.49, less_money: 37148.87, expected: 80983.41 }))).toBeCloseTo(0.4683, 4);
+    const t = totalDeltas([g({ n: 60, more_money: 100, less_money: 250, expected: 600 }), g({ n: 40, more_money: 50, expected: 400, no_price: 1 })]);
     expect(deltaLines(t)).toEqual([
-      { key: 'more', share: 0.1, money: 150 }, { key: 'less', share: 0.1, money: -250.5 }, { key: 'all', share: 0.2, money: 400.5 }, { key: 'net', share: null, money: -100.5 },
+      { key: 'more', share: 0.15, money: 150 }, { key: 'less', share: -0.25, money: -250 }, { key: 'all', share: 0.4, money: 400 }, { key: 'net', share: -0.1, money: -100 },
     ]);
-    expect(deltaLines(p({}))[0]!.share).toBe(0);
+    expect(deltaShare(g({ n: 3 }))).toBeNull();
+  });
+  it('adds up by person or category', () => {
+    const list = [g({ n: 1 }), g({ n: 2, cat: 'carnes' }), g({ n: 4, role: 'aux_cal' })];
+    expect(deltasBy(list, (x) => x.cat).map((x) => [x.key, x.sum.n])).toEqual([['fyv', 5], ['carnes', 2]]);
+    expect(deltasBy(list, (x) => x.role).map((x) => [x.key, x.sum.n])).toEqual([['aux_inv', 3], ['aux_cal', 4]]);
   });
 });
