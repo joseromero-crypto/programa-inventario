@@ -365,10 +365,5 @@ button.ic-unit:hover{background:var(--c-surface-hover);border-color:var(--c-line
 .ic-dline .ic-prods{margin-bottom:var(--s-3);padding-left:var(--s-3);border-left:2px solid var(--c-line)}
 .ic-dline>.c-help{margin-bottom:var(--s-3)}
 .ic-dnest{padding-left:var(--s-3);margin-bottom:var(--s-3)}
-.ic-dline>summary>.ic-dsplit{grid-column:1/-1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--s-2);padding-bottom:var(--s-2);text-align:left;font-size:12px;font-weight:500;color:var(--c-muted)}
-.ic-dline[open]>summary>.ic-dsplit{display:none}
-.ic-dsplit>span{display:flex;flex-direction:column}
-.ic-dsplit b{color:var(--c-ink);font-size:13px}
-.ic-dline.is-group>summary{padding-top:var(--s-2)}
 .ic-block{display:block}
 .ic-right{text-align:right}

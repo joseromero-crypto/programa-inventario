@@ -175,14 +175,12 @@ function deltasCard(d: Deltas | Error | null, roles: RoleRow[], wanted: DeltaMod
     <details class="ic-dline"><summary><span>${label}</span><span class="c-num">${share1(l.share)}</span><b class="c-num">${lineAmount(l, mode)}</b></summary>${top(part, l.key)}</details>`;
   const lines = (part: DeltaPart) => deltaLines(part, mode).map((l) => row(part, l, LINE[l.key])).join('');
   const abs = (part: DeltaPart) => deltaLines(part, mode).find((l) => l.key === 'all')!;
-  // A category or a person: the absolute on its row, what it's made of below, and the four lines inside.
+  // A category or a person: the absolute on its row and the four lines inside.
   const group = (part: DeltaPart, label: string, inside = '') => {
     const l = abs(part);
-    const split = deltaLines(part, mode).filter((x) => x.key !== 'all')
-      .map((x) => `<span>${LINE[x.key]}<b class="c-num">${share1(x.share) || '–'}</b><span class="c-num">${lineAmount(x, mode)}</span></span>`).join('');
     return `
     <details class="ic-dline is-group">
-      <summary><span>${label}<span class="ic-when">${fmtInt(countDeltas(part).n)} confirmaciones</span></span><span class="c-num">${share1(l.share)}</span><b class="c-num">${lineAmount(l, mode)}</b><span class="ic-dsplit">${split}</span></summary>
+      <summary><span>${label}<span class="ic-when">${fmtInt(countDeltas(part).n)} confirmaciones</span></span><span class="c-num">${share1(l.share)}</span><b class="c-num">${lineAmount(l, mode)}</b></summary>
       <div class="ic-dnest">${lines(part)}${inside}</div>
     </details>`;
   };
@@ -199,7 +197,7 @@ function deltasCard(d: Deltas | Error | null, roles: RoleRow[], wanted: DeltaMod
 
   const buttons = ([['money', 'Dinero'], ['qty', 'Piezas']] as const).map(([k, t]) => `<button type="button" data-mode="${k}" class="${k === mode ? 'is-active' : ''}" aria-pressed="${k === mode}"${priced ? '' : ' disabled'}>${t}</button>`).join('');
   return card(`
-    <p class="c-help">${fmtInt(c.n)} confirmaciones de ${fmtInt(d.days)} ${d.days === 1 ? 'día' : 'días'} con archivo diario, desde el ${esc(formatDay(d.first!))}; ${fmtInt(c.diff)} con diferencia. El % es la diferencia entre lo que el sistema esperaba${mode === 'money' ? ', en dinero' : '; un kilo cuenta como una pieza'}. La merma (MNA) no cuenta. Toca una línea para ver sus 5 productos con más diferencia. En categorías y personas, el número de arriba es el absoluto.</p>
+    <p class="c-help">${fmtInt(c.n)} confirmaciones de ${fmtInt(d.days)} ${d.days === 1 ? 'día' : 'días'} con archivo diario, desde el ${esc(formatDay(d.first!))}; ${fmtInt(c.diff)} con diferencia. El % es la diferencia entre lo que el sistema esperaba${mode === 'money' ? ', en dinero' : '; un kilo cuenta como una pieza'}. La merma (MNA) no cuenta. Toca una línea para ver sus 5 productos con más diferencia. Las categorías y personas muestran el absoluto; tócalas para ver el desglose.</p>
     ${priced ? '' : '<p class="c-help"><b>Faltan los precios de Masterview,</b> así que por ahora solo se puede ver en piezas.</p>'}
     ${priced && c.noPrice ? `<p class="c-help">${fmtInt(c.noPrice)} ${c.noPrice === 1 ? 'diferencia no tiene precio en Masterview y solo está' : 'diferencias no tienen precio en Masterview y solo están'} en piezas.</p>` : ''}
     <div>${lines(d)}</div>

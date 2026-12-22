@@ -24,7 +24,7 @@ The screens need his push.
 - **Desempeño › Deltas** (`ic_deltas`, `src/lib/desempeno/deltas.ts`). **Never from the Sheet (Jose):** daily files + Masterview only; the Sheet was read once to copy
   his boss's formula (tab "Desempeño auxiliares"). Live (2026-12-21, with Jose's yes): migration 0020, `ic-daily`, and the 8 loaded files sent again.
   Prices are in since 2026-12-21 18:50 (18,546 rows, all with one). Missing: the push of the screens.
-  - The screen: Dinero / Piezas switch (without prices only Piezas; a kilo counts as a piece in its %), and every line opens its 5 largest differences (day, person, note). Categories and people show positives, negatives and net on the row, and open into the four lines.
+  - The screen: Dinero / Piezas switch (without prices only Piezas; a kilo counts as a piece in its %), and every line opens its 5 largest differences (day, person, note). Categories and people show only the absolute and open into the four lines (Jose didn't want them on the row).
   - Period on top of Desempeño (`src/pages/desempenoPeriodo.ts`, rules in `src/lib/desempeno/period.ts`), as Jose asked: "Por ciclo" (all of it, to start, or one or more
     weeks) or "Por fecha" (Ayer, 7 días, or a calendar with two taps; 10 weeks at most). It applies to every card. Weeks not in a row are asked to the database one by one,
     so an error and its correction in separate stretches aren't paired.
