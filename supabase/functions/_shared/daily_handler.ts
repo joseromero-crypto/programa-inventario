@@ -12,7 +12,8 @@ export interface DailyDeps {
   adminPin: string | undefined;
   ingestSecret: string | undefined;
   today: string; // Monterrey date
-  config: () => Promise<{ hubs: (HubCfg & { in_plan: boolean })[]; logins: LoginCfg[] }>;
+  /** Every active hub takes files, also the ones without a plan in the app (CH Guadalupe). */
+  config: () => Promise<{ hubs: (HubCfg & { active: boolean })[]; logins: LoginCfg[] }>;
   currentRows: (hub: string) => Promise<number>;
   /** [sku, assembly category]: only read for hubs with a login shared by category. */
   categories: () => Promise<[string, string | null][]>;
@@ -41,7 +42,7 @@ export async function handleDaily(req: DailyRequest, deps: DailyDeps, headers: R
 
   try {
     const { hubs, logins } = await deps.config();
-    const hub = hubs.find((h) => h.hub_slug === req.params.get('hub') && h.in_plan);
+    const hub = hubs.find((h) => h.hub_slug === req.params.get('hub') && h.active);
     if (!hub) return err('Hub desconocido.', 400);
     const byCategory = logins.some((l) => l.hub_slug === hub.hub_slug && l.assign === 'by_category');
     const [currentRows, cats] = await Promise.all([deps.currentRows(hub.hub_slug), byCategory ? deps.categories() : []]);

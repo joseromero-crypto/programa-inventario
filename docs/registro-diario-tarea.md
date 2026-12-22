@@ -3,7 +3,8 @@
 The prompt of the scheduled task `registro-inventario-diario`. Edit here, then update the task.
 Why: only this file says what had stock and nobody confirmed. It is the source of confirmations and deltas; the Sheet is no longer used (Jose, 2026-12-21).
 Every day, weekends included (Jose: weekend confirmations may come, and Faltantes armador confirms daily). Runs at 7:30 on Jose's computer.
-Checked by hand on 2026-12-21 with Dec 18, all 7 hubs; a file downloaded for a past day has the same stock as one downloaded that week.
+Checked by hand on 2026-12-21 with Dec 18, the 7 MH hubs; a file downloaded for a past day has the same stock as one downloaded that week.
+CH Guadalupe added on 2026-12-22 (Jose): only its files are kept; it has no plan in the app.
 
 ---
 
@@ -20,14 +21,15 @@ This Retool screen also SAVES inventory: never click or type in the table, never
 3. Once: Categoría **Todos**. Proveedor and Tiers stay in Todos, Pasillo and Buscar empty, Sólo faltantes off.
 4. For each file:
    - Fecha de inventario: the day (opens a calendar; the box reads mm/dd/yyyy). It opens on today: always set it.
-   - Ciudad, then Hub: click the box, cmd+a, type the name, wait 1 s, Return. Monterrey: MH Cumbres, MH Guadalupe, MH San Nicolás, MH Contry.
+   - Ciudad, then Hub: click the box, cmd+a, type the name, wait 1 s, Return. Monterrey: MH Cumbres, MH Guadalupe, MH San Nicolás, MH Contry, CH Guadalupe.
+     MH Guadalupe and CH Guadalupe are different hubs: type the whole name and check it in the screenshot.
      (If the Hub box already shows the right hub, leave it: picking it again empties it. CDMX opens on CH CDMX: change it.)
-     Saltillo: MH Avicola Saltillo. Guadalajara: MH Zapopan. CDMX: MH Condesa. Never CH Guadalupe.
+     Saltillo: MH Avicola Saltillo. Guadalajara: MH Zapopan. CDMX: MH Condesa.
    - Wait about 20 s. The table keeps the PREVIOUS hub's rows while it loads. Take a screenshot and go on only when the footer says "All queries completed.",
      the table isn't grey (the footer can say it too early: the first row's "min. fecha" minus its "min. días" must be the day), "N artículos por confirmar" changed, the total is over 4,000, and hub, date and category are right.
    - Click the download icon (top right of the table) with a real click, wait 6 s.
    - Run `node scripts/registros.mjs subir <hub_slug> <YYYY-MM-DD>` before downloading the next one.
-     Slugs: mh-cumbres, mh-guadalupe, mh-san-nicolas, mh-contry, mh-avicola, mh-zapopan, mh-condesa.
+     Slugs: mh-cumbres, mh-guadalupe, mh-san-nicolas, mh-contry, mh-avicola, mh-zapopan, mh-condesa, ch-guadalupe.
    - CARGADO = done (a weekend day may say the hub was recognized by its stock: that's fine). "la descarga no ocurrió" = download again once. RECHAZADO = check the filters and repeat once. REVISAR A MANO = leave it and go on.
 5. Close the tab. Run `node scripts/registros.mjs pendientes` again.
 6. **If anything failed**, send Jose ONE Slack direct message (slack_send_message, channel_id `U052FNVG5GV`, his own DM). Failed means: Chrome or Retool

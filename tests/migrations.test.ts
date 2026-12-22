@@ -42,6 +42,12 @@ describe('migrations 0001–0007 on PGlite', () => {
     expect(Object.keys(files).map((f) => f.split('/').pop())).toEqual(expect.arrayContaining(['0006_ic_plan_storage.sql', '0007_ic_mv_products_name.sql']));
   });
 
+  it('CH Guadalupe takes daily files with its own accounts, and stays out of the plan', async () => {
+    expect((await db.query(`select login, assign from public.ic_logins where hub_slug = 'ch-guadalupe' order by login`)).rows).toEqual([
+      { login: 'aux.calidad.mty', assign: 'aux_cal' }, { login: 'aux.inventario.mty', assign: 'aux_inv' }]);
+    expect(await one(`select active, in_plan from public.ic_hub_config where hub_slug = 'ch-guadalupe'`)).toEqual({ active: true, in_plan: false });
+  });
+
   it('store a plan longer than 4 weeks, with fractional day capacity and the extra block', async () => {
     const { id, role_id } = await newPlan(6);
     const slot = await one<{ id: number; capacity: string }>(

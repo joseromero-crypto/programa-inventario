@@ -9,7 +9,7 @@
 // failed, running it again reuses the moved file. The server checks hub, day and columns; when it has a
 // doubt (409) a person answers it in Administración › Archivos, and "<hub>.revisar" stops it being tried again.
 // One exception: a day nobody confirmed (weekends) can't prove its hub or its day by logins. Then the file's stock
-// has to match that hub's latest loaded file far better than any other hub's (`sameHub`), or it waits for a person.
+// has to match that hub's closest loaded file far better than any other hub's (`sameHub`), or it waits for a person.
 // The CSVs stay 14 days: the originals are also in the private bucket ic-registros.
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -64,14 +64,14 @@ export function likeness(a, b) {
   return n ? same / n : 0;
 }
 
-/** Is it `hub`'s file? refs: hub → its latest loaded stock. Its own has to be 0.5+ and 0.3 above every other. Pure.
+/** Is it `hub`'s file? refs: hub → the stock of its closest loaded file. Its own has to be 0.5+ and 0.3 above every other. Pure.
  *  Measured 2026-12-21: Cumbres Dec 17 vs Dec 18 = 0.83; vs the other six hubs' Dec 18 = 0.06–0.15. */
 export function sameHub(stock, hub, refs) {
   const own = refs.get(hub);
-  if (!own) return { ok: false, why: 'no hay un archivo anterior del hub para comparar' };
+  if (!own) return { ok: false, why: 'no hay otro archivo del hub para comparar' };
   const mine = likeness(stock, own);
   const best = Math.max(0, ...[...refs].filter(([h]) => h !== hub).map(([, r]) => likeness(stock, r)));
-  return { ok: mine >= 0.5 && mine - best >= 0.3, why: `stock igual al de su último archivo en ${Math.round(mine * 100)}%, al de otro hub en ${Math.round(best * 100)}% como máximo` };
+  return { ok: mine >= 0.5 && mine - best >= 0.3, why: `stock igual al de su archivo más cercano en ${Math.round(mine * 100)}%, al de otro hub en ${Math.round(best * 100)}% como máximo` };
 }
 
 /** Minimal CSV reader (quotes, commas and line breaks inside quotes). */
@@ -94,11 +94,11 @@ function parseCsv(s) {
   return rows.filter((r) => r.length > 1 || r[0] !== '');
 }
 
-/** Each hub's latest loaded file before `day`, within a week. */
+/** Each hub's loaded file closest to `day`, within a week before or after (missing days load newest first). */
 function references(day) {
   const refs = new Map();
-  for (let i = 1; i <= 7; i++) {
-    const d = addDays(day, -i);
+  for (const n of [1, 2, 3, 4, 5, 6, 7].flatMap((i) => [-i, i])) {
+    const d = addDays(day, n);
     if (!existsSync(join(DIR, d))) continue;
     for (const f of readdirSync(join(DIR, d))) {
       const hub = f.replace(/\.csv$/, '');
@@ -124,9 +124,10 @@ function env(file, key) {
   return line.slice(key.length + 1).trim().replace(/^["']|["']$/g, '');
 }
 
+/** Every active hub, also the ones without a plan in the app (CH Guadalupe). */
 async function hubs() {
   const key = env('.env.local', 'VITE_SUPABASE_PUBLISHABLE_KEY');
-  const res = await fetch(`${env('.env.local', 'VITE_SUPABASE_URL')}/rest/v1/ic_hub_config?select=hub_slug,display_name,workdays&in_plan=eq.true&order=sort_order`, { headers: { apikey: key }, signal: AbortSignal.timeout(20_000) });
+  const res = await fetch(`${env('.env.local', 'VITE_SUPABASE_URL')}/rest/v1/ic_hub_config?select=hub_slug,display_name,workdays&active=eq.true&order=sort_order`, { headers: { apikey: key }, signal: AbortSignal.timeout(20_000) });
   if (!res.ok) throw new Error(`No se pudo leer la lista de hubs (${res.status})`);
   return res.json();
 }

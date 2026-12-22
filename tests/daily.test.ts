@@ -12,7 +12,7 @@ const csv = (rows: Partial<Record<string, string>>[], header = HEADER) => '\ufef
 const item = (sku: string, final: string, o: Partial<Record<string, string>> = {}) => ({ sku, Producto: `Producto "${sku}", 1 pz`, 'Final [AUTO]': final, 'Posición armado': '[X-1-2]', 'Recepción': '0', 'Pedidos (total)': '1', ...o });
 const conf = (login: string, ts: string, manual = '3') => ({ 'Registrado por': login, 'Actualización confirmación': ts, 'Nro. de unidades [MANUAL]': manual });
 
-const hub = (hub_slug: string, login_id: string, display_name: string): HubCfg & { in_plan: boolean } => ({ hub_slug, login_id, display_name, turno_split: '14:00:00', sheet_aliases: [], in_plan: true });
+const hub = (hub_slug: string, login_id: string, display_name: string): HubCfg & { active: boolean } => ({ hub_slug, login_id, display_name, turno_split: '14:00:00', sheet_aliases: [], active: true });
 const HUBS = [hub('mh-uno', 'uno', 'MH Uno'), hub('mh-dos', 'dos', 'MH Dos')];
 const LOGINS: LoginCfg[] = [
   ...HUBS.flatMap((h): LoginCfg[] => [{ hub_slug: h.hub_slug, login: `aux.inventario.${h.login_id}`, assign: 'aux_inv', category_map: null }, { hub_slug: h.hub_slug, login: `aux.turno.${h.login_id}`, assign: 'by_turno', category_map: null }]),
@@ -99,7 +99,7 @@ describe('ic-daily', () => {
   let bucketDown = false;
   const deps: DailyDeps = {
     adminPin: 'test-admin', ingestSecret: 'test-secret', today: '2030-01-09',
-    config: async () => ({ hubs: HUBS, logins: LOGINS }),
+    config: async () => ({ hubs: [...HUBS, { ...hub('mh-cerrado', 'cer', 'MH Cerrado'), active: false }], logins: LOGINS }),
     currentRows: async () => 0,
     categories: async () => [['AAA004', 'Abarrotes']],
     saveOriginal: async (p) => {
@@ -132,7 +132,7 @@ describe('ic-daily', () => {
   });
   it('stores nothing without a valid PIN or secret, or with a bad hub, day or file', async () => {
     for (const x of [{ pin: null }, { pin: 'otro' }, { pin: 'test-secret' }, { pin: null, secret: 'test-admin' }]) expect((await send(x)).status).toBe(401);
-    for (const query of ['hub=mh-tres&date=2030-01-08', 'hub=mh-uno', 'hub=mh-uno&date=2030-02-31', 'hub=mh-uno&date=2030-01-10']) expect((await send({ query })).status).toBe(400);
+    for (const query of ['hub=mh-tres&date=2030-01-08', 'hub=mh-cerrado&date=2030-01-08', 'hub=mh-uno', 'hub=mh-uno&date=2030-02-31', 'hub=mh-uno&date=2030-01-10']) expect((await send({ query })).status).toBe(400);
     expect((await send({ query: 'hub=mh-dos&date=2030-01-08' })).status).toBe(422);
     expect((await send({ body: new Uint8Array([0x50, 0x4b, 0xff, 0xfe]) })).status).toBe(422); // an .xlsx
     expect(log).toEqual([]);

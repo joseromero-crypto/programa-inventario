@@ -20,7 +20,8 @@ export async function renderArchivos(box: HTMLElement): Promise<void> {
   try {
     const fresh = await fetchFreshness();
     if (!box.isConnected) return;
-    const rows = fresh.hubs.filter((h) => h.in_plan).map((h): Row => ({ hub: h, file: null, date: '', result: null }));
+    // Every active hub, also CH Guadalupe, which has no plan in the app yet.
+    const rows = fresh.hubs.map((h): Row => ({ hub: h, file: null, date: '', result: null }));
     box.innerHTML = `
       <p class="c-help ic-cards-all">El Registro de inventario completo de cada hub, tal como se descarga de Retool en CSV. Subir otra vez el mismo día reemplaza su stock.</p>
       ${rows.map((_, i) => `<article class="c-card ic-card" data-row="${i}"></article>`).join('')}

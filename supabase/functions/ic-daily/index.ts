@@ -39,7 +39,7 @@ Deno.serve(async (req) => {
     today: localDate(new Date()),
     config: async () => {
       const [h, l] = await Promise.all([
-        ok(db.from('ic_hub_config').select('hub_slug, login_id, display_name, turno_split, sheet_aliases, in_plan')),
+        ok(db.from('ic_hub_config').select('hub_slug, login_id, display_name, turno_split, sheet_aliases, active')),
         ok(db.from('ic_logins').select('hub_slug, login, assign, category_map')),
       ]);
       // deno-lint-ignore no-explicit-any
