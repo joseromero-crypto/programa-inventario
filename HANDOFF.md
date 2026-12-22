@@ -23,13 +23,14 @@ The screens need his push.
   the sorting changes. Tested first on Nov 10–Dec 18: the guess matches the sorting 98% of the time, so the rest are the candidates.
 - **Desempeño › Deltas** (`ic_deltas`, `src/lib/desempeno/deltas.ts`). **Never from the Sheet (Jose):** daily files + Masterview only; the Sheet was read once to copy
   his boss's formula (tab "Desempeño auxiliares"). Live (2026-12-21, with Jose's yes): migration 0020, `ic-daily`, and the 8 loaded files sent again.
-  Missing: the prices (below) and the push of the screens.
+  Prices are in since 2026-12-21 18:50 (18,546 rows, all with one). Missing: the push of the screens.
   - The screen: Dinero / Piezas switch (without prices only Piezas; a kilo counts as a piece in its %), and every line opens its 5 largest differences (day, person, note).
   - Period on top of Desempeño (`src/pages/desempenoPeriodo.ts`, rules in `src/lib/desempeno/period.ts`), as Jose asked: "Por ciclo" (all of it, to start, or one or more
     weeks) or "Por fecha" (Ayer, 7 días, or a calendar with two taps; 10 weeks at most). It applies to every card. Weeks not in a row are asked to the database one by one,
     so an error and its correction in separate stretches aren't paired.
   - % = |delta $| / $ expected; expected = (counted − delta) × price, never under 0. delta = Retool's + Merma (MNA). price = Source Price **Sin IVA**.
-    Checked with the 7 files of Dec 18 against his Sheet: Avícola 4.86% both; the others within 0.5 points, Guadalupe 1.0 (same deltas, newer prices in his).
+    Checked with the 7 files of Dec 18 against his Sheet: all within 0.3 points but two. Cumbres 9.26% vs 11.79%: we leave out 5 corrected errors (11.83% with them).
+    Guadalupe 4.86% vs 5.80%: same quantities and deltas product by product; some FyV prices differ (YZT394 alone is $334 of it).
     He prices every hub with one list; we use each hub's city (626 products differ).
   - Prices: `calii-invoice-reader` drops them. Its `MV_CITY_COLUMNS` now keeps "Source Price (Sin IVA)" (committed there, not pushed). After its deploy: Masterview screen ›
     "Releer últimos archivos". Until then the card says the prices are missing. A price is always the last Masterview upload's, not the day's.
