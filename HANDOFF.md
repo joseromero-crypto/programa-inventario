@@ -45,11 +45,13 @@ The screens need his push.
     Checked with the 7 files of Dec 18 against his Sheet: all within 0.3 points but two. Cumbres 9.26% vs 11.79%: we leave out 5 corrected errors (11.83% with them).
     Guadalupe 4.86% vs 5.80%: same quantities and deltas product by product; some FyV prices differ (YZT394 alone is $334 of it).
     He prices every hub with one list; we use each hub's city (626 products differ).
-  - Prices: `calii-invoice-reader` drops them. Its `MV_CITY_COLUMNS` now keeps "Source Price (Sin IVA)" (committed there, not pushed). After its deploy: Masterview screen ›
-    "Releer últimos archivos". Until then the card says the prices are missing. A price is always the last Masterview upload's, not the day's.
+  - Prices: `calii-invoice-reader` keeps "Source Price (Sin IVA)" (`MV_CITY_COLUMNS`, live). A price is always the last Masterview upload's, not the day's.
   - Error and correction (0020): same product, opposite signs, both ≥ $300 (30 pz or kg without a price), within 10%, up to 7 days: both leave the totals and are listed. No pair = it counts, with its note shown.
     Contry's Cilantro −14,413 (Dec 7) has no pair: the error was on Dec 6, before the files start (Dec 7).
-  - History: only days with a file. The morning task fills Dec 7 on, up to 35 files a run.
+  - History: only days with a file. On 2026-12-21 (evening, at Jose's request) Dec 7–20 was filled for the 7 hubs: 88 of 98 files are loaded. **10 wait for the redeploy of `ic-daily`**
+    (in `~/Downloads/registros-inventario/`, then `node scripts/registros.mjs subir <hub> <day>`): Contry 20; Avícola 10, 12; Condesa 15; Zapopan 8, 9, 13, 14, 16, 17.
+    They were rejected for having confirmations typed days later. New rule (`fileDay` in `daily_file.ts`): the file proves its own day (min. fecha − min. días of each product),
+    so later confirmations belong to that day, and a table that hadn't refreshed is rejected. All 98 files pass it.
   - Under 0.1 kg isn't counted as "con diferencia"; its $ still adds up.
 - **The Sheet's nightly bridge should be turned off** (Jose, in Apps Script: delete the `daily` trigger). It still feeds confirmations of days without a file. Old rows stay.
 - Checked in the browser at phone width with real data and 0017's field approximated in the tab.

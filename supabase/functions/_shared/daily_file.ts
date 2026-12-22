@@ -1,7 +1,8 @@
 // One hub's Registro de inventario (Retool, the whole catalogue as CSV) → what ic_daily_load stores.
 // Pure, Deno-safe, Vitest-tested. The file names neither its hub nor its day: whoever loads it says both,
-// and here they are checked against the logins in "Registrado por" and the dates in "Actualización
-// confirmación". Anything wrong rejects the whole file; what can't be checked is asked back.
+// and here they are checked: the hub against the logins in "Registrado por", the day against the shelf life
+// of every product (`fileDay`) or, without it, the dates in "Actualización confirmación". Anything wrong
+// rejects the whole file; what can't be checked is asked back.
 import { attribute, localDate, normalize, num, parseTs, text, type HubCfg, type LoginCfg, type RoleKey } from './ic_conf.ts';
 
 /** RFC 4180: quotes, commas and line breaks inside quotes, CRLF, BOM. Blank lines are skipped. */
@@ -54,6 +55,27 @@ export const COLUMNS = {
   pedidos: 'Pedidos (total)',
 } as const;
 type Field = keyof typeof COLUMNS;
+
+/** The day the file is from, by its own rows: "Vida anaquel (min. fecha)" is that day + "(min. días)".
+ *  Null when the columns aren't there or the rows don't agree. */
+export function fileDay(header: string[], rows: string[][]): string | null {
+  const names = header.map(normalize);
+  const days = names.indexOf(normalize('Vida anaquel usuarios (min. días)'));
+  const until = names.indexOf(normalize('Vida anaquel usuarios (min. fecha)'));
+  if (days < 0 || until < 0) return null;
+  const votes = new Map<string, number>();
+  let n = 0;
+  for (const r of rows) {
+    const life = num(r[days]);
+    const t = Date.parse(`${(r[until] ?? '').slice(0, 10)}T12:00:00Z`);
+    if (life === null || Number.isNaN(t)) continue;
+    const day = new Date(t - Math.round(life) * 86_400_000).toISOString().slice(0, 10);
+    votes.set(day, (votes.get(day) ?? 0) + 1);
+    n++;
+  }
+  const best = [...votes].sort((a, b) => b[1] - a[1])[0];
+  return best && best[1] >= n * 0.95 ? best[0] : null;
+}
 
 export interface DailyEvent {
   sku: string; barcode: string | null; login: string; role_key: RoleKey; event_ts: string;
@@ -153,7 +175,11 @@ export function parseDaily(a: DailyInput): DailyFile | { error: string } {
       tiers: get('tiers'), kg_pz: get('kg_pz'), notas: get('notas'),
     });
   }
-  const other = [...days].filter((d) => d !== a.date).sort();
+  const own_day = fileDay(header, rows);
+  if (own_day && own_day !== a.date) return { error: `Los datos del archivo son del ${dayText(own_day)}, no del ${dayText(a.date)}. Descárgalo de nuevo cuando la tabla termine de cargar.` };
+  // Retool lets people save a day's inventory later (the next morning, or days after): still that day's.
+  // Only a file that proves its own day can have them, and never from before that day.
+  const other = [...days].filter((d) => (own_day ? d < a.date : d !== a.date)).sort();
   if (other.length) {
     const list = other.map(dayText).join(', ');
     return { error: days.has(a.date) ? `El archivo también trae confirmaciones del ${list}. Descárgalo solo con los datos del ${dayText(a.date)}.` : `Las confirmaciones del archivo son del ${list}, no del ${dayText(a.date)}. Cambia la fecha de los datos o elige otro archivo.` };
@@ -161,7 +187,7 @@ export function parseDaily(a: DailyInput): DailyFile | { error: string } {
 
   const doubts: DailyFile['doubts'] = [];
   if (owner === null) doubts.push({ code: 'hub', text: `Ninguna confirmación del archivo es de una cuenta conocida. ¿Es de ${a.hub.display_name}?` });
-  if (days.size === 0) doubts.push({ code: 'date', text: `El archivo no tiene confirmaciones. ¿Los datos son del ${dayText(a.date)}?` });
+  if (days.size === 0 && !own_day) doubts.push({ code: 'date', text: `El archivo no tiene confirmaciones. ¿Los datos son del ${dayText(a.date)}?` });
   if (stock.size < a.currentRows / 2) doubts.push({ code: 'rows', text: `El archivo trae ${stock.size} productos y el hub tiene ${a.currentRows}. ¿Está completo, sin filtros?` });
   return { rows: rows.length, events: [...events.values()], stock: [...stock.values()], doubts };
 }

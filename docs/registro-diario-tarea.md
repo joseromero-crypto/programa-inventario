@@ -21,9 +21,10 @@ This Retool screen also SAVES inventory: never click or type in the table, never
 4. For each file:
    - Fecha de inventario: the day (opens a calendar; the box reads mm/dd/yyyy). It opens on today: always set it.
    - Ciudad, then Hub: click the box, cmd+a, type the name, wait 1 s, Return. Monterrey: MH Cumbres, MH Guadalupe, MH San Nicolás, MH Contry.
+     (If the Hub box already shows the right hub, leave it: picking it again empties it. CDMX opens on CH CDMX: change it.)
      Saltillo: MH Avicola Saltillo. Guadalajara: MH Zapopan. CDMX: MH Condesa. Never CH Guadalupe.
    - Wait about 20 s. The table keeps the PREVIOUS hub's rows while it loads. Take a screenshot and go on only when the footer says "All queries completed.",
-     the table isn't grey, "N artículos por confirmar" changed, the total is over 4,000, and hub, date and category are right.
+     the table isn't grey (the footer can say it too early: the first row's "min. fecha" minus its "min. días" must be the day), "N artículos por confirmar" changed, the total is over 4,000, and hub, date and category are right.
    - Click the download icon (top right of the table) with a real click, wait 6 s.
    - Run `node scripts/registros.mjs subir <hub_slug> <YYYY-MM-DD>` before downloading the next one.
      Slugs: mh-cumbres, mh-guadalupe, mh-san-nicolas, mh-contry, mh-avicola, mh-zapopan, mh-condesa.

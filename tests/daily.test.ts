@@ -73,6 +73,18 @@ describe('daily file', () => {
     // 8 pm in Monterrey is already the next day in UTC: still the 8th
     expect(ask(csv([item('AAA001', '1', conf('aux.inventario.uno@x.test', '2030-01-09T02:00:00.000Z'))]))).toHaveProperty('events');
   });
+  it('knows its own day by the shelf lives: accepts what was typed later, rejects a table that had not refreshed', () => {
+    const shelf = (r: Partial<Record<string, string>>, i: number) => ({ ...r, 'Vida anaquel usuarios (min. días)': i % 2 ? '7' : '14', 'Vida anaquel usuarios (min. fecha)': i % 2 ? '2030-01-15' : '2030-01-22' });
+    const late = [...good, item('AAA006', '1', conf('aux.inventario.uno@x.test', '2030-01-09T06:25:00.000-06:00')), item('AAA007', '1', conf('aux.inventario.uno@x.test', '2030-01-13T10:00:00.000-06:00'))];
+    const f = ask(csv(late.map(shelf)));
+    if ('error' in f) throw new Error(f.error);
+    expect(f.events).toHaveLength(6);
+    expect(ask(csv(good.map(shelf)), { date: '2030-01-07' })).toMatchObject({ error: expect.stringContaining('son del 8 ene, no del 7 ene') });
+    expect(ask(csv([...good, item('AAA006', '1', conf('aux.inventario.uno@x.test', '2030-01-07T10:00:00.000-06:00'))].map(shelf)))).toHaveProperty('error');
+    // A day nobody confirmed still proves its day, not its hub
+    const quiet = ask(csv([item('AAA001', '1'), item('AAA002', '2')].map(shelf)));
+    expect('error' in quiet ? quiet.error : quiet.doubts.map((d) => d.code)).toEqual(['hub']);
+  });
   it('asks when the file cannot prove its hub, its day, or that it is complete', () => {
     const codes = (f: ReturnType<typeof ask>) => ('error' in f ? f.error : f.doubts.map((d) => d.code));
     expect(codes(ask(csv([item('AAA001', '1', conf('alguien@x.test', '2030-01-08T10:00:00-06:00'))])))).toEqual(['hub']);
