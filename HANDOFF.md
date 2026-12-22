@@ -50,8 +50,8 @@ The screens need his push.
     Contry's Cilantro −14,413 (Dec 7) has no pair: the error was on Dec 6, before the files start (Dec 7).
   - History: only days with a file. On 2026-12-21 (evening, at Jose's request) Dec 7–20 was filled for the 7 hubs: all 98 files are loaded.
     10 had been rejected for having confirmations typed days later (92: people pick a past day in Retool). They loaded after `ic-daily` was redeployed with the fix (Jose's yes).
-    **Not applied: migration 0021.** 36 of those 92 had come earlier through the Sheet and still sit on the day they were typed. After applying it, send again
-    Zapopan 8 and 9 and Avícola 10.
+    Migration 0021 (live 2026-12-22, Jose's yes): loading a file also moves rows that had come through the Sheet to the file's day. 36 of the 92 were moved
+    (Zapopan 8 and 9, Avícola 10 sent again).
     New rule (`fileDay` in `daily_file.ts`): the file proves its own day (min. fecha − min. días of each product),
     so later confirmations belong to that day, and a table that hadn't refreshed is rejected. All 98 files pass it.
   - Under 0.1 kg isn't counted as "con diferencia"; its $ still adds up.
