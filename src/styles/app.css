@@ -356,6 +356,15 @@ button.ic-unit:hover{background:var(--c-surface-hover);border-color:var(--c-line
 .ic-cal-day.is-edge{background:var(--c-ink);color:var(--c-white)}
 
 /* Desempeño: Deltas */
+.ic-des-view{max-width:640px}
+.ic-des-hub[hidden]{display:none}
+.ic-crow{display:grid;grid-template-columns:minmax(0,1fr) 64px 92px;gap:var(--s-2);align-items:center;min-height:44px;font-size:14px;font-weight:600;border-top:1px solid var(--c-line)}
+.ic-crow:first-child{border-top:none}
+.ic-crow>:nth-child(2),.ic-crow>:nth-child(3){text-align:right;white-space:nowrap}
+.ic-dline.is-hub>summary{padding:var(--s-2) 0}
+.ic-crow.is-hub{padding:var(--s-2) 0}
+.is-hub .ic-bar{grid-column:1/-1;height:6px}
+.is-hub.is-all{color:var(--c-muted)}
 .ic-dline{border-top:1px solid var(--c-line)}
 .ic-dline:first-child{border-top:none}
 .ic-dline>summary{display:grid;grid-template-columns:minmax(0,1fr) 64px 92px;gap:var(--s-2);align-items:center;min-height:44px;cursor:pointer;font-size:14px;font-weight:600;list-style:none}

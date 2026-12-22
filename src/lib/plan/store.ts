@@ -11,7 +11,7 @@ import { byWalk, type StoredReport, type ViewPlan, type ViewSlot } from './model
 
 const PAGE = 1000;
 
-interface PlanRow {
+export interface PlanRow {
   id: number; hub_slug: string; cycle_no: number; cycle_start: string; cycle_weeks: number; status: 'draft' | 'active' | 'closed';
   generator_version: string; report: StoredReport; params: Record<string, unknown>; created_at: string; activated_at: string | null;
 }

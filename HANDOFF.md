@@ -28,6 +28,8 @@ The screens need his push.
   - Period on top of Desempeño (`src/pages/desempenoPeriodo.ts`, rules in `src/lib/desempeno/period.ts`), as Jose asked: "Por ciclo" (all of it, to start, or one or more
     weeks) or "Por fecha" (Ayer, 7 días, or a calendar with two taps; 10 weeks at most). It applies to every card. Weeks not in a row are asked to the database one by one,
     so an error and its correction in separate stretches aren't paired.
+  - "Comparar hubs" (`src/pages/desempenoComparar.ts`, rules in `src/lib/desempeno/compare.ts`): deltas (any of the four lines), products confirmed and planned racks of every
+    hub, ranked, for the whole hub or one position. Same period selector; "Por ciclo" only while every active plan has the same cycle. It warns when hubs don't have the same days of files.
   - % = |delta $| / $ expected; expected = (counted − delta) × price, never under 0. delta = Retool's + Merma (MNA). price = Source Price **Sin IVA**.
     Checked with the 7 files of Dec 18 against his Sheet: all within 0.3 points but two. Cumbres 9.26% vs 11.79%: we leave out 5 corrected errors (11.83% with them).
     Guadalupe 4.86% vs 5.80%: same quantities and deltas product by product; some FyV prices differ (YZT394 alone is $334 of it).

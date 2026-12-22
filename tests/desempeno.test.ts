@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { countDeltas, deltaLines, mergeDeltas, splitDeltas, topDeltas, type DeltaGroup, type DeltaRow } from '../src/lib/desempeno/deltas';
 import { monthGrid, periodRanges, tappedRange, toggleWeek, type Period } from '../src/lib/desempeno/period';
+import { onlyRole, pooled, ranked, sumDays } from '../src/lib/desempeno/compare';
 import { confirmedPerDay, perWorkedDay, planStats, cutAtData } from '../src/lib/desempeno/stats';
 
 const who: [string, string | null][] = [['aux_inv', null], ['lider_am', null], ['extra', 'Alguien']];
@@ -125,5 +126,37 @@ describe('deltas', () => {
   it('splits by person or category', () => {
     expect(splitDeltas(d, 'cat').map((x) => [x.cat, countDeltas(x.part).n, x.part.rows.length])).toEqual([['fyv', 60, 5], ['carnes', 40, 1]]);
     expect(splitDeltas(d, 'person').map((x) => [x.role, x.part.rows.length])).toEqual([['aux_inv', 5], ['aux_cal', 1]]);
+  });
+});
+
+describe('compare hubs', () => {
+  it('adds up the days of everyone or of one position', () => {
+    const days = new Map([['aux_inv', [{ day: '2030-01-07', n: 5 }, { day: '2030-01-08', n: 0 }]], ['lider_am', [{ day: '2030-01-07', n: 3 }]], ['extra', [{ day: '2030-01-06', n: 1 }]]]);
+    expect(sumDays(days, '')).toEqual([{ day: '2030-01-06', n: 1 }, { day: '2030-01-07', n: 8 }, { day: '2030-01-08', n: 0 }]);
+    expect(sumDays(days, 'aux_inv').map((d) => d.n)).toEqual([5, 0]);
+    expect(sumDays(days, 'aux_rec')).toEqual([]);
+  });
+  it('keeps only one position of the deltas', () => {
+    const g = (role: string): DeltaGroup => ({ role, name: null, cat: null, n: 10, expected: 100, expected_qty: 10 });
+    const row = (role: string): DeltaRow => ['A', '2030-01-08', role, null, null, 1, 0, 10, null];
+    const d = { groups: [g('aux_inv'), g('extra')], rows: [row('aux_inv'), row('extra'), row('extra')], days: 2 };
+    expect(onlyRole(d, '')).toBe(d);
+    const one = onlyRole(d, 'extra');
+    expect([one.days, one.rows.length, countDeltas(one).n]).toEqual([2, 2, 10]);
+  });
+  it('largest first whatever the sign, no number last', () => {
+    expect(ranked([null, 1, -5, 3, null, 0], (x) => x)).toEqual([-5, 3, 1, 0, null, null]);
+  });
+  it('runs a few at a time and keeps each error in its place', async () => {
+    let now = 0, most = 0;
+    const out = await pooled([1, 2, 3, 4, 5], 2, async (x) => {
+      most = Math.max(most, ++now);
+      await new Promise((r) => setTimeout(r, 2));
+      now--;
+      if (x === 3) throw new Error('no');
+      return x * 2;
+    });
+    expect(out.map((x) => (x instanceof Error ? x.message : x))).toEqual([2, 4, 'no', 8, 10]);
+    expect(most).toBe(2);
   });
 });
