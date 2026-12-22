@@ -8,6 +8,17 @@ The sorting isn't final. Build the skeleton: the app must work from whatever dat
 coverage table and suggested move in these notes and in the spec is provisional: don't design for it, report it or ask Jose to act on it.
 He will say when the data is correct; drafts are generated then.
 
+## 2026-12-21 — Seguimiento by person; the Guía says who, when and the last time
+Only screens; no migration or deploy. **Left for Jose:** push.
+- **Seguimiento › Por estante › "Asignado a"**: everyone, or one person. Each option shows that person's racks and products in the cycle; choosing one shows their
+  totals and their racks by aisle, one line per visit (`roleLoad` in `src/lib/seguimiento/data.ts`). The extra block isn't in the totals. A rack split by level counts
+  each level as one, as the hub's sheet does.
+- **Guía de estructura** (`src/lib/estructura/assigned.ts`): a closed rack says its next visit (or the last one, if all passed) and "Última vez"; opened, every visit
+  with its result. Racks split by level say the number of visits, with the detail behind "Quién y cuándo, por nivel". The cold room says it once, by halves.
+- **"Última vez"** = the last day at least half of the rack's goal was confirmed, by anyone, in the last 8 weeks. Not simply the latest confirmation: most racks get one
+  or two loose products on any day, so that date would nearly always be a stray.
+- Frozen products on codes with no freezer type (CARNES2, A CO-22) are under "Sin posición" in the Guía, without who or when; Seguimiento does show them.
+
 ## 2026-12-21 — flags: confirmed on the computer, and possible wrong positions
 **Live:** migrations 0017, 0018 and 0019 (2026-12-21, with Jose's yes; 0019 fixes 0018's speed: without it `ic_deltas` timed out from the 6th call on).
 The screens need his push.

@@ -167,6 +167,17 @@ export function groups(t: Tracking): { name: string; units: TrackedUnit[] }[] {
   return [...out].sort((a, b) => order.get(a[0])! - order.get(b[0])!).map(([name, units]) => ({ name, units }));
 }
 
+/** What a person has in the cycle. The extra block and places not in the sorting are left out, as in the cycle's summary. */
+export interface RoleLoad { units: number; products: number; visits: TrackedVisit[] }
+
+export function roleLoad(t: Pick<Tracking, 'visits' | 'units'>, role: string): RoleLoad {
+  const visits = t.visits.filter((v) => v.slot.role === role && !v.slot.extra && !v.final.removed);
+  const keys = new Set(visits.map((v) => v.unit.unitKey));
+  // The cold room's halves list the same products: each one counts once.
+  const products = new Set(t.units.filter((u) => keys.has(u.key)).flatMap((u) => u.skus.map((k) => k.sku ?? k.name)));
+  return { units: keys.size, products: products.size, visits };
+}
+
 // ───────────── reads ─────────────
 
 export async function fetchThresholds(hubSlug: string): Promise<Thresholds> {
@@ -217,6 +228,20 @@ export function closeInputs(loaded: LoadedInput): { sortingVersion: string; unit
     units: fresh.units.map((u): CurrentRow => [u.key, u.kind, u.skus.map((k) => k.sku).filter((s): s is string => s !== null), r2(u.load), u.count, r2(u.looseCount), r2(u.positiveEst), rank.get(u.key)!]),
     weekly: loaded.input.hub.weeklyTiers ? rankHighRotation(candidates, loaded.input.hub.sizingBasis) : null,
   };
+}
+
+/** Weeks of confirmations the Guía looks back for a rack's last round (the RPC takes 70 days at most). */
+export const LOOKBACK_WEEKS = 8;
+
+/** Tracking over inputs already read, plus the older confirmations. null = the hub has no active plan. */
+export async function trackLoaded(hubSlug: string, loaded: LoadedInput, today: string): Promise<{ t: Tracking; rows: ConfRow[] } | null> {
+  const plan = await fetchTrackedPlan(hubSlug);
+  if (!plan) return null;
+  const back = addDays(today, -7 * LOOKBACK_WEEKS);
+  const from = plan.cycleStart < back ? (plan.cycleStart < addDays(today, -70) ? addDays(today, -70) : plan.cycleStart) : back;
+  const [conf, thresholds] = await Promise.all([fetchConf(hubSlug, from, today), fetchThresholds(hubSlug)]);
+  const t = buildTracking({ plan, roles: loaded.roles, units: planUnits(loaded, plan), walkingOrder: loaded.input.hub.walkingOrder, conf, thresholds, today });
+  return { t, rows: conf.rows };
 }
 
 export async function loadTracking(hubSlug: string, plan: ViewPlan, roles: RoleRow[], today: string): Promise<Tracking> {

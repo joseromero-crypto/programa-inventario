@@ -1,13 +1,13 @@
 // Hub › Seguimiento (spec 7.4): the plan's locations matched to confirmations.
 // Done or not, that's all it says (Jose, 2026-12-21): whoever did it counts, and doing it after its day
 // only adds an asterisk. Late and other-role are Desempeño's. Three views: by shelf (every location of
-// the hub, grouped by aisle), by day (each person's locations), and pendientes (what each person missed).
+// the hub grouped by aisle, or one person's with their totals), by day (each person's locations), and pendientes (what each person missed).
 // v1 is a list. A floor map would reuse groups() (aisle → locations, walking order) as its data.
 import { syncServerNow } from '../lib/sources/clock';
 import { fetchHubConfig, type RoleRow } from '../lib/plan/inputs';
-import { dayInWeek, dayName, dayTimeName, momentName } from '../lib/dayLabel';
+import { dayInWeek, dayName, dayShort, dayTimeName, momentName } from '../lib/dayLabel';
 import { isSheetPlan } from '../lib/plan/model';
-import { doneAfter, groups, fetchTrackedPlan, loadTracking, outcomeOf, type TrackedUnit, type TrackedVisit, type Tracking } from '../lib/seguimiento/data';
+import { doneAfter, groups, fetchTrackedPlan, loadTracking, outcomeOf, roleLoad, type TrackedUnit, type TrackedVisit, type Tracking } from '../lib/seguimiento/data';
 import { workdaysBetween } from '../lib/time';
 import type { HubRef } from '../router';
 import { errorBox, esc, fmtInt, fmtPct, header } from '../ui';
@@ -21,6 +21,7 @@ interface State {
   open: Set<string>; // aisles opened in the shelf view
   day: string;
   filter: 'all' | 'missed';
+  role: string | null; // the person chosen in the shelf view; null = everyone
 }
 
 export async function renderSeguimiento(root: HTMLElement, hub: HubRef): Promise<void> {
@@ -43,7 +44,7 @@ export async function renderSeguimiento(root: HTMLElement, hub: HubRef): Promise
     if (!box.isConnected) return;
     const days = planDays(t);
     const day = [...days].reverse().find((d) => d <= today) ?? days[0] ?? today;
-    paint(box, { hub, t, tab: 'estante', open: new Set(), day, filter: 'all' });
+    paint(box, { hub, t, tab: 'estante', open: new Set(), day, filter: 'all', role: null });
   } catch (e) {
     if (box.isConnected) box.innerHTML = errorBox('No se pudo cargar el seguimiento', (e as Error).message);
   }
@@ -110,6 +111,11 @@ function paint(box: HTMLElement, st: State): void {
     st.filter = b.dataset.filter as State['filter'];
     paint(box, st);
   }));
+  box.querySelectorAll<HTMLButtonElement>('[data-role]').forEach((b) => b.addEventListener('click', () => {
+    st.role = b.dataset.role || null;
+    paint(box, st);
+    box.querySelector<HTMLElement>(`[data-role="${CSS.escape(b.dataset.role!)}"]`)?.focus({ preventScroll: true });
+  }));
   box.querySelectorAll<HTMLButtonElement>('[data-week]').forEach((b) => b.addEventListener('click', () => {
     const w = Number(b.dataset.week);
     const days = planDays(t).filter((d) => weekOf(t, d) === w);
@@ -159,11 +165,56 @@ function summary(t: Tracking): string {
 
 // ───────────── by shelf ─────────────
 
+const products = (n: number) => `${fmtInt(n)} ${n === 1 ? 'producto' : 'productos'}`;
+
+/** Everyone, or one person. Each option carries what that person has in the cycle. */
+function rolePicker(st: State): string {
+  const t = st.t;
+  const opt = (key: string, label: string, sub: string[]) => {
+    const on = (st.role ?? '') === key;
+    return `<button class="ic-opt${on ? ' is-active' : ''}" data-role="${esc(key)}" aria-pressed="${on}">${esc(label)}${sub.map((x) => `<span class="c-num">${esc(x)}</span>`).join('')}</button>`;
+  };
+  const people = t.roles.filter((r) => t.visits.some((v) => v.slot.role === r.role_key)).map((r) => {
+    const l = roleLoad(t, r.role_key);
+    return opt(r.role_key, r.label, [shelves(l.units), products(l.products)]);
+  });
+  return `<div class="c-field"><span class="c-label">Asignado a</span>
+    <div class="ic-opts ic-people" role="group" aria-label="Asignado a">${opt('', 'Todos', [])}${people.join('')}</div></div>`;
+}
+
+/** One person's racks: their totals, then a card per aisle with a line per visit. */
+function byPerson(st: State, role: string): string {
+  const t = st.t;
+  const load = roleLoad(t, role);
+  const c = counts(t, load.visits);
+  const cell = (label: string, n: number) => `<div class="c-cell c-cell--white"><span>${label}</span><b class="c-num">${fmtInt(n)}</b></div>`;
+  const cards = groups(t).map((g) => {
+    const mine = g.units.flatMap((u) => u.visits.filter((v) => v.slot.role === role));
+    const vs = st.filter === 'all' ? mine : mine.filter((v) => outcomeOf(v, t) === 'missed');
+    if (!vs.length) return '';
+    const n = counts(t, mine);
+    return `
+      <section class="c-card ic-card">
+        <div class="c-between"><h2 class="ic-subhead ic-mt0">${esc(aisleName(g.name))}</h2><span class="c-num ic-nowrap ic-small"><b>${fmtInt(n.done)}</b> de ${fmtInt(mine.length - n.gone)} hechos</span></div>
+        <ul class="ic-daylist">${vs.map((v) => `
+          <li><span class="ic-daylist-key"><b class="ic-nowrap">${esc(v.unit.unitKey)}</b><span class="ic-muted ic-small c-num">${esc(dayShort(v.slot.day, t.plan))} · ${fmtInt(v.final.byAnyone)} de ${fmtInt(v.final.skus)} confirmados${v.slot.extra ? ' · bloque extra' : ''}</span></span>${statusTag(t, v)}</li>`).join('')}</ul>
+      </section>`;
+  }).join('');
+  return `
+    <section class="c-card ic-card" aria-label="Total asignado">
+      <h2 class="ic-subhead ic-mt0">${esc(roleLabel(t.roles, role))}: ${shelves(load.units)}, ${products(load.products)}</h2>
+      <div class="c-cells ic-sum-cells">${cell('Hechos', c.done)}${cell('No hechos', c.missed)}${cell('Por venir', c.todo)}</div>
+      ${load.visits.length > load.units ? `<p class="c-help">Son ${fmtInt(load.visits.length)} visitas en el ciclo, porque algunos estantes le tocan más de una vez.</p>` : ''}
+    </section>
+    ${lateNote(load.visits)}${cards || '<div class="c-empty">No le falta ningún estante.</div>'}`;
+}
+
 function byShelf(st: State): string {
   const t = st.t;
   const filters = `<div class="ic-chipset" role="group" aria-label="Filtro">
     <button class="c-chip${st.filter === 'all' ? ' is-active' : ''}" data-filter="all" aria-pressed="${st.filter === 'all'}">Todos</button>
     <button class="c-chip${st.filter === 'missed' ? ' is-active' : ''}" data-filter="missed" aria-pressed="${st.filter === 'missed'}">Solo no hechos</button></div>`;
+  if (st.role) return `${rolePicker(st)}${filters}${byPerson(st, st.role)}`;
   const missed = (u: TrackedUnit) => u.visits.some((v) => outcomeOf(v, t) === 'missed');
   const rows = groups(t).map((g) => {
     const units = st.filter === 'all' ? g.units : g.units.filter(missed);
@@ -178,7 +229,7 @@ function byShelf(st: State): string {
       <button class="c-list-row" data-aisle="${esc(g.name)}" aria-expanded="${open}"><span class="c-list-row-title">${esc(aisleName(g.name))}</span><span class="c-list-row-meta c-num">${esc(meta)}</span><span class="ic-chev${open ? ' is-open' : ''}" aria-hidden="true">›</span></button>
       ${open ? `<div class="ic-shelves">${units.map((u) => shelfCard(t, u)).join('')}</div>` : ''}</div>`;
   }).join('');
-  return `${filters}${lateNote(t.visits)}<div class="ic-aisles">${rows || '<div class="c-empty">No falta ningún estante.</div>'}</div>`;
+  return `${rolePicker(st)}${filters}${lateNote(t.visits)}<div class="ic-aisles">${rows || '<div class="c-empty">No falta ningún estante.</div>'}</div>`;
 }
 
 /** One visit colors the whole card. With several, each visit has its own color. */
