@@ -175,29 +175,37 @@ function deltasCard(d: Deltas | Error | null, roles: RoleRow[], wanted: DeltaMod
     <details class="ic-dline"><summary><span>${label}</span><span class="c-num">${share1(l.share)}</span><b class="c-num">${lineAmount(l, mode)}</b></summary>${top(part, l.key)}</details>`;
   const lines = (part: DeltaPart) => deltaLines(part, mode).map((l) => row(part, l, LINE[l.key])).join('');
   const abs = (part: DeltaPart) => deltaLines(part, mode).find((l) => l.key === 'all')!;
+  // A category or a person: the absolute on its row, what it's made of below, and the four lines inside.
+  const group = (part: DeltaPart, label: string, inside = '') => {
+    const l = abs(part);
+    const split = deltaLines(part, mode).filter((x) => x.key !== 'all')
+      .map((x) => `<span>${LINE[x.key]}<b class="c-num">${share1(x.share) || '–'}</b><span class="c-num">${lineAmount(x, mode)}</span></span>`).join('');
+    return `
+    <details class="ic-dline is-group">
+      <summary><span>${label}<span class="ic-when">${fmtInt(countDeltas(part).n)} confirmaciones</span></span><span class="c-num">${share1(l.share)}</span><b class="c-num">${lineAmount(l, mode)}</b><span class="ic-dsplit">${split}</span></summary>
+      <div class="ic-dnest">${lines(part)}${inside}</div>
+    </details>`;
+  };
   const cats = (part: DeltaPart) => {
     const by = splitDeltas(part, 'cat');
     return (['fyv', 'carnes', 'abarrotes', null] as const).flatMap((k) => by.filter((x) => x.cat === k))
-      .map((x) => row(x.part, abs(x.part), `${x.cat ? CAT[x.cat] : 'Sin categoría'}<span class="ic-when">${fmtInt(countDeltas(x.part).n)} confirmaciones</span>`)).join('');
+      .map((x) => group(x.part, x.cat ? CAT[x.cat] : 'Sin categoría')).join('');
   };
   const size = (l: DeltaLine) => (mode === 'money' ? l.money : l.pz + l.kg);
-  const people = splitDeltas(d, 'person').map((x) => ({ ...x, abs: abs(x.part) })).sort((a, b) => size(b.abs) - size(a.abs)).map((x) => `
-    <details class="ic-dline is-person">
-      <summary><span>${esc(personName(roles, x.role, x.name))}<span class="ic-when">${fmtInt(countDeltas(x.part).n)} confirmaciones</span></span><span class="c-num">${share1(x.abs.share)}</span><b class="c-num">${lineAmount(x.abs, mode)}</b></summary>
-      <div class="ic-dnest">${lines(x.part)}${cats(x.part)}</div>
-    </details>`).join('');
+  const people = splitDeltas(d, 'person').map((x) => ({ ...x, abs: abs(x.part) })).sort((a, b) => size(b.abs) - size(a.abs))
+    .map((x) => group(x.part, esc(personName(roles, x.role, x.name)), `<h4 class="ic-subhead">Por categoría</h4>${cats(x.part)}`)).join('');
   const half = (h: DeltaHalf, unit: string) => `<span class="ic-when">${esc(`${formatDay(h.day)} · ${personName(roles, h.role, h.who)} · ${signed(h.delta, unit)}`)}${h.money === null ? '' : ` · ${money(h.money)}`}</span>${noteText(h.note)}`;
   const fixed = (f: DeltaFixed) => `<li><span class="ic-pick-name">${esc(f.name)}${f.halves.map((h) => half(h, f.unit)).join('')}</span></li>`;
 
   const buttons = ([['money', 'Dinero'], ['qty', 'Piezas']] as const).map(([k, t]) => `<button type="button" data-mode="${k}" class="${k === mode ? 'is-active' : ''}" aria-pressed="${k === mode}"${priced ? '' : ' disabled'}>${t}</button>`).join('');
   return card(`
-    <p class="c-help">${fmtInt(c.n)} confirmaciones de ${fmtInt(d.days)} ${d.days === 1 ? 'día' : 'días'} con archivo diario, desde el ${esc(formatDay(d.first!))}; ${fmtInt(c.diff)} con diferencia. El % es la diferencia entre lo que el sistema esperaba${mode === 'money' ? ', en dinero' : '; un kilo cuenta como una pieza'}. La merma (MNA) no cuenta. Toca una línea para ver sus 5 productos con más diferencia.</p>
+    <p class="c-help">${fmtInt(c.n)} confirmaciones de ${fmtInt(d.days)} ${d.days === 1 ? 'día' : 'días'} con archivo diario, desde el ${esc(formatDay(d.first!))}; ${fmtInt(c.diff)} con diferencia. El % es la diferencia entre lo que el sistema esperaba${mode === 'money' ? ', en dinero' : '; un kilo cuenta como una pieza'}. La merma (MNA) no cuenta. Toca una línea para ver sus 5 productos con más diferencia. En categorías y personas, el número de arriba es el absoluto.</p>
     ${priced ? '' : '<p class="c-help"><b>Faltan los precios de Masterview,</b> así que por ahora solo se puede ver en piezas.</p>'}
     ${priced && c.noPrice ? `<p class="c-help">${fmtInt(c.noPrice)} ${c.noPrice === 1 ? 'diferencia no tiene precio en Masterview y solo está' : 'diferencias no tienen precio en Masterview y solo están'} en piezas.</p>` : ''}
     <div>${lines(d)}</div>
-    <h3 class="ic-subhead">Por categoría <span class="ic-muted">en absoluto</span></h3>
+    <h3 class="ic-subhead">Por categoría</h3>
     <div>${cats(d)}</div>
-    <h3 class="ic-subhead">Por persona <span class="ic-muted">en absoluto</span></h3>
+    <h3 class="ic-subhead">Por persona</h3>
     <div>${people}</div>
     ${d.fixed.length ? `<details class="ic-exc"><summary><span>Errores corregidos<span class="ic-when">No están en los totales</span></span><span class="c-num">${fmtInt(d.fixed.length)}</span></summary>
       <p class="c-help">El mismo producto con una diferencia y, en 7 días o menos, otra casi igual en sentido contrario. Las dos de $300 o más (sin precio, de 30 piezas o kilos o más).</p>
