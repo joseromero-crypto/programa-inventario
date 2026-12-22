@@ -41,6 +41,8 @@ The screens need his push.
     so an error and its correction in separate stretches aren't paired.
   - "Comparar hubs" (`src/pages/desempenoComparar.ts`, rules in `src/lib/desempeno/compare.ts`): deltas (any of the four lines), products confirmed and planned racks of every
     hub, ranked, for the whole hub or one position. Same period selector; "Por ciclo" only while every active plan has the same cycle. It warns when hubs don't have the same days of files.
+    "Productos confirmados" also has each hub's different products (migration 0022 `ic_coverage`, live 2026-12-22, Jose's yes): out of the catalogue (latest daily file; zeros count)
+    and out of the ones with units on some day of the period (a zero doesn't count). It follows the position and the period.
   - % = |delta $| / $ expected; expected = (counted − delta) × price, never under 0. delta = Retool's + Merma (MNA). price = Source Price **Sin IVA**.
     Checked with the 7 files of Dec 18 against his Sheet: all within 0.3 points but two. Cumbres 9.26% vs 11.79%: we leave out 5 corrected errors (11.83% with them).
     Guadalupe 4.86% vs 5.80%: same quantities and deltas product by product; some FyV prices differ (YZT394 alone is $334 of it).

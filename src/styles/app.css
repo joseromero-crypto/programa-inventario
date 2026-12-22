@@ -384,6 +384,9 @@ button.ic-unit:hover{background:var(--c-surface-hover);border-color:var(--c-line
 .ic-crow.is-hub{padding:var(--s-2) 0}
 .is-hub .ic-bar{grid-column:1/-1;height:6px}
 .is-hub.is-all{color:var(--c-muted)}
+.ic-cover{grid-column:1/-1;display:grid;grid-template-columns:minmax(0,1fr) auto 64px;gap:2px var(--s-2);font-size:13px;font-weight:500;color:var(--c-muted)}
+.ic-cover>:nth-child(3n+2),.ic-cover>:nth-child(3n){text-align:right;white-space:nowrap}
+.ic-cover>b{color:var(--c-ink)}
 .ic-dline{border-top:1px solid var(--c-line)}
 .ic-dline:first-child{border-top:none}
 .ic-dline>summary{display:grid;grid-template-columns:minmax(0,1fr) 64px 92px;gap:var(--s-2);align-items:center;min-height:44px;cursor:pointer;font-size:14px;font-weight:600;list-style:none}

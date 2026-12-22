@@ -639,3 +639,23 @@ describe('ic_deltas on PGlite (0020: daily files and Masterview prices)', () => 
     expect(await one(`select role_key, qty_conf::float, delta::float, delta_money, notas from public.ic_conf_events where src_key = 'fil1'`)).toEqual({ role_key: 'lider_am', qty_conf: 120, delta: -7, delta_money: null, notas: 'mna' });
   });
 });
+
+describe('ic_coverage on PGlite (0022)', () => {
+  const cover = async (ranges: string[][]) => (await one<{ r: { catalog: number; stock: number; by: Record<string, number[]> } }>(`select public.ic_coverage('mh-avicola', $1::jsonb) r`, [JSON.stringify(ranges)])).r;
+
+  it('counts each product once, by role and for the hub; a zero or a day without file is not stock confirmed', async () => {
+    const ev = (sku: string, role: string, day: string, auto: number) => ({ sku, role_key: role, login: 'x@calii.com', event_ts: `${day}T18:00:00Z`, qty_manual: auto, qty_conf: auto, qty_auto: auto, delta: 0, src_key: `cov|${sku}|${role}|${day}` });
+    const load = (day: string, events: object[], stock: unknown[][]) =>
+      one(`select public.ic_daily_load($1::jsonb)`, [JSON.stringify({ hub_slug: 'mh-avicola', local_date: day, route: 'auto', rows_in: 5, events, stock })]);
+    const row = (sku: string, qty: number) => [sku, qty, null, null, null, null];
+    await load('2026-10-05', [ev('CV1', 'aux_inv', '2026-10-05', 4), ev('CV2', 'aux_inv', '2026-10-05', 0)], [row('CV1', 4), row('CV2', 0), row('CV3', 2), row('CV4', 0), row('CV5', 0)]);
+    await load('2026-10-06', [ev('CV1', 'aux_cal', '2026-10-06', 3)], [row('CV1', 3), row('CV2', 6), row('CV3', 2), row('CV4', 0), row('CV5', 0)]);
+    await db.query(`insert into public.ic_conf_events (hub_slug, sku, role_key, local_date, event_ts, qty_auto, src_key) values ('mh-avicola', 'CV4', 'aux_inv', '2026-10-07', '2026-10-07T18:00:00Z', 9, 'cov|nofile')`);
+
+    // CV2 was confirmed as 0 one day and had units the next: it had stock, and nobody confirmed it.
+    expect(await cover([['2026-10-05', '2026-10-06']])).toEqual({ catalog: 5, stock: 3, by: { '': [2, 1], aux_inv: [2, 1], aux_cal: [1, 1] } });
+    expect(await cover([['2026-10-05', '2026-10-05'], ['2026-10-07', '2026-10-07']])).toEqual({ catalog: 5, stock: 2, by: { '': [3, 1], aux_inv: [3, 1] } });
+    expect((await cover([['2026-10-01', '2026-10-02']])).by).toEqual({ '': [0, 0] });
+    await expect(cover([['2026-10-05', '2026-10-01']])).rejects.toThrow('IC_RANGE');
+  });
+});

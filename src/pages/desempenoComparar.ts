@@ -1,7 +1,7 @@
 // Desempeño › Comparar hubs: deltas, confirmations and planned racks of every hub, for the whole hub or one position.
 // Every hub answers on its own: one that fails says so in its row and the others still show.
 import { onlyRole, pooled, ranked, sumDays } from '../lib/desempeno/compare';
-import { fetchRangeDeltas, fetchRecent, type Recent } from '../lib/desempeno/data';
+import { fetchCoverage, fetchRangeDeltas, fetchRecent, type Coverage, type Recent } from '../lib/desempeno/data';
 import { countDeltas, deltaLines, mergeDeltas, splitDeltas, type DeltaLine, type DeltaMode, type Deltas } from '../lib/desempeno/deltas';
 import { periodRanges, type Cycle, type Period, type Range } from '../lib/desempeno/period';
 import { perWorkedDay, planStats, type PlanStats } from '../lib/desempeno/stats';
@@ -19,7 +19,7 @@ const AT_ONCE = 3; // hubs asked at the same time
 const LINES = ['all', 'more', 'less', 'net'] as const;
 
 interface HubBase { hub: HubRef; roles: RoleRow[]; workdays: number[]; head: PlanRow | null }
-interface HubData { recent: Recent; deltas: Deltas | Error | null }
+interface HubData { recent: Recent; deltas: Deltas | Error | null; cover: Coverage | Error | null }
 
 export async function renderCompare(box: HTMLElement, hubs: HubRef[]): Promise<void> {
   box.innerHTML = SKELETON;
@@ -77,7 +77,12 @@ export async function renderCompare(box: HTMLElement, hubs: HubRef[]): Promise<v
       cards.innerHTML = SKELETON;
       const got = await pooled(bases, AT_ONCE, async (b): Promise<HubData> => {
         const recent = await fetchRecent(b.hub.hub_slug, [...b.roles.map((r) => r.role_key as string), 'extra'], b.workdays, today, mine);
-        return { recent, deltas: recent.ranges.length ? await fetchRangeDeltas(b.hub.hub_slug, recent.ranges).catch((e: Error) => e) : null };
+        if (!recent.ranges.length) return { recent, deltas: null, cover: null };
+        const [deltas, cover] = await Promise.all([
+          fetchRangeDeltas(b.hub.hub_slug, recent.ranges).catch((e: Error) => e),
+          fetchCoverage(b.hub.hub_slug, recent.ranges).catch((e: Error) => e),
+        ]);
+        return { recent, deltas, cover };
       });
       if (asked !== mine || !box.isConnected) return; // another period was chosen meanwhile
       data = got;
@@ -143,15 +148,25 @@ function deltasCard(bases: HubBase[], data: (HubData | Error)[], view: { role: s
 function confirmedCard(bases: HubBase[], data: (HubData | Error)[], role: string): string {
   const list = bases.map((b, i) => {
     const x = data[i]!;
-    if (x instanceof Error) return { b, error: x.message, total: null, usual: null };
+    if (x instanceof Error) return { b, error: x.message, total: null, usual: null, cover: null };
     const per = sumDays(x.recent.days, role);
-    return { b, error: null, total: per.reduce((t, d) => t + d.n, 0) || null, usual: perWorkedDay(per) };
+    return { b, error: null, total: per.reduce((t, d) => t + d.n, 0) || null, usual: perWorkedDay(per), cover: x.cover };
   });
   const max = Math.max(0, ...list.map((x) => x.usual?.perDay ?? 0));
   return card('Productos confirmados', `
-    <p class="c-help">Por día trabajado (la mediana) y en total. Cuenta también los confirmados en cero.</p>
+    <p class="c-help">Por día trabajado (la mediana) y en total: un producto confirmado en dos días suma dos. Cuenta también los confirmados en cero.</p>
+    <p class="c-help">Abajo, los productos distintos: del catálogo del hub, y de los que tuvieron stock algún día del periodo. En este último un cero no cuenta.</p>
     <div>${ranked(list, (x) => x.usual?.perDay ?? null).map((x) => row(x.b.hub.display_name, x.error ?? (x.usual ? days(x.usual.worked) : 'Sin confirmaciones'),
-      x.usual ? `${fmtInt(x.usual.perDay)}/día` : '–', x.total ? fmtInt(x.total) : '–', bar(x.usual?.perDay ?? null, max))).join('')}</div>`);
+      x.usual ? `${fmtInt(x.usual.perDay)}/día` : '–', x.total ? fmtInt(x.total) : '–', bar(x.usual?.perDay ?? null, max) + (x.usual ? coverLines(x.cover, role) : ''))).join('')}</div>`);
+}
+
+/** Different products confirmed, out of the hub's catalogue and out of the ones that had stock. */
+function coverLines(c: Coverage | Error | null, role: string): string {
+  if (c === null) return '';
+  if (c instanceof Error) return `<span class="ic-cover">${when(`Productos distintos: ${c.message}`)}</span>`;
+  const [skus, units] = c.by[role] ?? [0, 0];
+  const line = (name: string, n: number, of: number) => `<span>${name}</span><span class="c-num">${of ? `${fmtInt(n)} de ${fmtInt(of)}` : 'Sin archivo diario'}</span><b class="c-num">${of ? fmtPct(n / of) : '–'}</b>`;
+  return `<span class="ic-cover">${line('Del catálogo', skus, c.catalog)}${line('Con stock', units, c.stock)}</span>`;
 }
 
 function racksCard(bases: HubBase[], racks: (Tracking | Error | null)[], asked: Range[], role: string, today: string): string {
