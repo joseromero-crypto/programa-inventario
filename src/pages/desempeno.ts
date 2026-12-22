@@ -2,6 +2,7 @@
 // capacity, last 4 weeks, and planned vs confirmed racks of the active plan. Only Retool's data counts.
 // A draft is never used to judge anyone.
 import { fetchRecent, type Recent } from '../lib/desempeno/data';
+import { deltaLines, fetchDeltas, totalDeltas, type Deltas, type DeltaSum, type DeltaTop } from '../lib/desempeno/deltas';
 import { perWorkedDay, planStats, type DayCount, type PlanStats } from '../lib/desempeno/stats';
 import { fetchHubConfig, type RoleRow } from '../lib/plan/inputs';
 import { fetchActivePlanHead, fetchPlan } from '../lib/plan/store';
@@ -54,11 +55,15 @@ async function renderHub(box: HTMLElement, hub: HubRef): Promise<void> {
       // Without its sorting or its plan, what was confirmed per day still shows.
       head ? fetchPlan(head).then((plan) => loadTracking(hub.hub_slug, plan, all, today)).catch((e: Error) => e) : null,
     ]);
+    // Its own answer: without it, the rest of the screen still shows.
+    const deltas = recent.window ? await fetchDeltas(hub.hub_slug, recent.window.from, recent.window.to).catch((e: Error) => e) : null;
     if (!box.isConnected) return;
     const stats = tracking && !(tracking instanceof Error) ? planStats(tracking.visits, today, tracking.dataThrough) : null;
     box.innerHTML = `
       ${dataNote(recent, today)}
       ${planCard(hub, tracking, stats?.total ?? null)}
+      ${deltasCard(deltas, all)}
+      ${deskCard(recent, all)}
       <div class="ic-cards">${roles.map((r) => personCard(r, recent, stats ? stats.byRole.get(r.role_key) ?? null : null)).join('') || '<div class="c-empty">Este hub no tiene personas activas.</div>'}</div>
       <p class="c-help">Por día es la mediana: la mitad de los días confirmó más y la mitad menos. Cuenta los productos distintos que cada cuenta confirmó en Retool, también los confirmados en cero. Un día trabajado es un día con al menos una confirmación.</p>`;
   } catch (e) {
@@ -93,6 +98,67 @@ function planCard(hub: HubRef, t: Tracking | Error | null, s: PlanStats | null):
 const cells = (s: PlanStats, cls: string) => `
   <div class="c-cells ic-sum-cells">${([['A tiempo', s.onTime], ['Tarde', s.late], ['Otro rol', s.other], ['Faltan', s.pending]] as const)
     .map(([k, n]) => `<div class="c-cell${cls}"><span>${k}</span><b class="c-num">${fmtInt(n)}</b></div>`).join('')}</div>`;
+
+const personName = (roles: RoleRow[], role: string, name: string | null) =>
+  role === 'extra' ? `${name ?? 'Sin nombre'} (coordinador)` : roles.find((x) => x.role_key === role)?.label ?? role;
+
+// ───────────── deltas ─────────────
+
+const LINE = { more: 'Positivos', less: 'Negativos', all: 'Absoluto', net: 'Neto' } as const;
+const money = (n: number) => `${Math.round(n) < 0 ? '−' : ''}$${fmtInt(Math.abs(Math.round(n)))}`;
+const pct1 = (n: number) => `${(n * 100).toFixed(1)}%`;
+
+function deltaTable(s: DeltaSum): string {
+  return `<table class="ic-deltas"><thead><tr><th scope="col">Diferencias</th><th scope="col">% de conf.</th><th scope="col">Dinero</th></tr></thead>
+    <tbody>${deltaLines(s).map((l) => `<tr><th scope="row">${LINE[l.key]}</th><td class="c-num">${l.share === null ? '' : pct1(l.share)}</td><td class="c-num">${money(l.money)}</td></tr>`).join('')}</tbody></table>
+    ${s.no_price ? `<p class="c-help">${fmtInt(s.no_price)} ${s.no_price === 1 ? 'diferencia no tiene precio y no está' : 'diferencias no tienen precio y no están'} en el dinero.</p>` : ''}`;
+}
+
+/** What was counted against what the system said, for the hub and per person. */
+function deltasCard(d: Deltas | Error | null, roles: RoleRow[]): string {
+  if (d === null) return '';
+  if (d instanceof Error) return errorBox('No se pudieron cargar los deltas', d.message);
+  const total = totalDeltas(d.people);
+  if (total.n === 0) return '';
+  // The first of the list is the largest: when it weighs this much it's usually a typo.
+  const big = d.top[0] && Math.abs(d.top[0].money) >= 0.25 * (total.more_money + total.less_money) ? d.top[0] : null;
+  const people = [...d.people].map((p) => ({ p, abs: p.more_money + p.less_money })).sort((a, b) => b.abs - a.abs).map(({ p, abs }) => `
+    <details class="ic-exc">
+      <summary><span>${esc(personName(roles, p.role, p.name))}<span class="ic-when">${fmtInt(p.n)} confirmaciones</span></span><span class="c-num ic-nowrap">${pct1((p.more + p.less) / p.n)} <span class="ic-muted">· ${money(abs)}</span></span></summary>
+      ${deltaTable(p)}
+    </details>`).join('');
+  const top = (t: DeltaTop) => `<li><span class="ic-pick-name">${esc(t.name)}<span class="ic-when">${esc(`${personName(roles, t.role, t.who)}, ${formatDay(t.day)} · ${t.delta > 0 ? '+' : '−'}${Math.abs(t.delta)} ${t.unit}`)}</span></span><b class="c-num ic-nowrap">${money(t.money)}</b></li>`;
+  return `
+    <section class="c-card ic-card">
+      <h2 class="ic-subhead ic-mt0">Deltas</h2>
+      <p class="c-help">Últimas 4 semanas, ${fmtInt(total.n)} confirmaciones. Positivo: se contó más de lo que decía el sistema. Negativo: se contó menos. Absoluto suma los dos; neto los resta. En kilos, menos de 0.1 kg no cuenta como diferencia.</p>
+      ${deltaTable(total)}
+      ${big ? `<p class="c-help"><b>Una sola diferencia es ${fmtPct(Math.abs(big.money) / (total.more_money + total.less_money))} del absoluto:</b> ${esc(big.name)}, ${money(big.money)} el ${esc(formatDay(big.day))}. Revisa si fue un error de captura.</p>` : ''}
+      <h3 class="ic-subhead">Por persona <span class="ic-muted">% con diferencia y dinero en absoluto</span></h3>
+      <div>${people}</div>
+      ${d.top.length ? `<details class="ic-exc"><summary><span>Las ${fmtInt(d.top.length)} diferencias de más dinero</span></summary><ul class="ic-prods">${d.top.map(top).join('')}</ul></details>` : ''}
+    </section>`;
+}
+
+// ───────────── Registro de inventario ─────────────
+
+/** Who confirmed lists on a computer instead of product by product with Registro móvil. */
+function deskCard(r: Recent, roles: RoleRow[]): string {
+  if (!r.window) return '';
+  const name = (i: number) => personName(roles, ...(r.who[i] ?? ['', null] as [string, null]));
+  const zeros = (n: number) => (n ? `, ${fmtInt(n)} en 0` : '');
+  const people = r.desk.map((p) => `
+    <details class="ic-exc">
+      <summary><span>${esc(name(p.who))}<span class="ic-when">${fmtInt(p.days.length)} ${p.days.length === 1 ? 'día' : 'días'}${zeros(p.zeros)}</span></span><span class="c-num ic-nowrap">${fmtInt(p.n)} <span class="ic-muted">de ${fmtInt(p.total)}</span></span></summary>
+      <ul class="ic-prods">${p.days.map((d) => `<li><span>${esc(formatDay(d.day))}<span class="ic-when">${esc(d.from === d.to ? d.from : `${d.from} a ${d.to}`)}</span></span><span class="c-num ic-nowrap">${fmtInt(d.n)}${zeros(d.zeros)}</span></li>`).join('')}</ul>
+    </details>`).join('');
+  return `
+    <section class="c-card ic-card">
+      <h2 class="ic-subhead ic-mt0">Confirmado en Registro de inventario</h2>
+      <p class="c-help">Últimas 4 semanas. Confirmaciones guardadas en lista, varias en el mismo segundo: se hicieron en la computadora y no con Registro móvil frente al estante. Las que no son 0 sí cuentan en el avance.</p>
+      ${people ? `<div>${people}</div>` : '<p class="c-help">Nadie: todo se confirmó producto por producto.</p>'}
+    </section>`;
+}
 
 // ───────────── one person ─────────────
 

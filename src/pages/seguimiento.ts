@@ -153,7 +153,7 @@ function summary(t: Tracking): string {
         <div class="c-cell"><span>No hechos</span><b class="c-num">${fmtInt(c.missed)}</b></div>
         <div class="c-cell"><span>Por venir</span><b class="c-num">${fmtInt(c.todo)}</b></div>
       </div>
-      <span class="ic-small">Hecho = al menos ${Math.round(Number(t.thresholds.done_ratio) * 100)}% de sus productos con stock confirmados, por quien sea. Un estante que toca varias veces en el ciclo cuenta cada vez.${c.gone ? ` ${c.gone === 1 ? '1 no se cuenta porque no está' : `${fmtInt(c.gone)} no se cuentan porque no están`} en el sorting.` : ''}</span>
+      <span class="ic-small">Hecho = al menos ${Math.round(Number(t.thresholds.done_ratio) * 100)}% de sus productos con stock confirmados, por quien sea. Confirmar en 0 no cuenta. Un estante que toca varias veces en el ciclo cuenta cada vez.${c.gone ? ` ${c.gone === 1 ? '1 no se cuenta porque no está' : `${fmtInt(c.gone)} no se cuentan porque no están`} en el sorting.` : ''}</span>
     </section>`;
 }
 
@@ -202,7 +202,7 @@ function visitLine(t: Tracking, v: TrackedVisit, cls: string): string {
   return `
     <div class="ic-visit${cls}">
       <div class="ic-visit-top"><span class="ic-visit-when">${esc(dayName(v.slot.day, t.plan))}</span>${statusTag(t, v)}</div>
-      <span class="ic-small">${esc(roleLabel(t.roles, v.slot.role))}${v.slot.extra ? ' · bloque extra' : ''} · ${fmtInt(r.byAnyone)} de ${fmtInt(r.skus)} confirmados, meta ${fmtInt(r.target)}</span>
+      <span class="ic-small">${esc(roleLabel(t.roles, v.slot.role))}${v.slot.extra ? ' · bloque extra' : ''} · ${fmtInt(r.byAnyone)} de ${fmtInt(r.skus)} confirmados, meta ${fmtInt(r.target)}${r.zeros ? ` · ${fmtInt(r.zeros)} en 0, no ${r.zeros === 1 ? 'cuenta' : 'cuentan'}` : ''}</span>
       ${people ? `<span class="ic-small ic-muted">${people}</span>` : ''}
     </div>`;
 }

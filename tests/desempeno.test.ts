@@ -1,5 +1,6 @@
 // Desempeño and the recommended capacity. Everything here is made up.
 import { describe, expect, it } from 'vitest';
+import { deltaLines, totalDeltas, type DeltaSum } from '../src/lib/desempeno/deltas';
 import { confirmedPerDay, perWorkedDay, planStats, recentWindow } from '../src/lib/desempeno/stats';
 
 const who: [string, string | null][] = [['aux_inv', null], ['lider_am', null], ['extra', 'Alguien']];
@@ -52,5 +53,16 @@ describe('planned vs confirmed', () => {
   it("counts the cold room's products once, though both halves list them all", () => {
     const s = planStats([v('2030-01-09', 'done', { key: 'Frescos parte 1', est: 50, byRole: 90 }), v('2030-01-10', 'done', { key: 'Frescos parte 2', est: 50, byRole: 90 })], '2030-01-11', '2030-01-10');
     expect(s.total).toMatchObject({ racks: 2, products: 100, confirmed: 90 });
+  });
+});
+
+describe('deltas', () => {
+  it('adds people up; positive, negative, absolute and net', () => {
+    const p = (o: Partial<DeltaSum>): DeltaSum => ({ n: 0, more: 0, less: 0, more_money: 0, less_money: 0, no_price: 0, ...o });
+    const t = totalDeltas([p({ n: 60, more: 5, less: 10, more_money: 100, less_money: 250.5 }), p({ n: 40, more: 5, more_money: 50, no_price: 1 })]);
+    expect(deltaLines(t)).toEqual([
+      { key: 'more', share: 0.1, money: 150 }, { key: 'less', share: 0.1, money: -250.5 }, { key: 'all', share: 0.2, money: 400.5 }, { key: 'net', share: null, money: -100.5 },
+    ]);
+    expect(deltaLines(p({}))[0]!.share).toBe(0);
   });
 });

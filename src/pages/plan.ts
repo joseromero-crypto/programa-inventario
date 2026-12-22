@@ -6,11 +6,11 @@ import { generate } from '../generator';
 import type { ExceptionCode, Layer, RoleKey } from '../generator/types';
 import { syncServerNow } from '../lib/sources/clock';
 import { fetchHubConfig, loadGeneratorInput, type HubConfigRow, type RoleRow } from '../lib/plan/inputs';
-import { isSheetPlan, slotTotals, toDraftPayload, viewFromPayload, type ExceptionRow, type StoredReport, type ViewPlan, type ViewSlot, type ViewUnit } from '../lib/plan/model';
+import { dayStats, isSheetPlan, slotTotals, toDraftPayload, viewFromPayload, type ExceptionRow, type StoredReport, type ViewPlan, type ViewSlot, type ViewUnit } from '../lib/plan/model';
 import { editOf, planChanges, type PlanChange } from '../lib/plan/edit';
 import { activatePlan, checkHubPin, discardEdit, fetchPlan, fetchPlanHeads, moveUnit, publishEdit, saveDraft, startEdit } from '../lib/plan/store';
 import { draftShown, draftsOpen, hideDraft, openDrafts, showDraft } from '../lib/draftSession';
-import { cycleName, dayInWeek, dayName, momentName, weekdayOf } from '../lib/dayLabel';
+import { cycleName, dayInWeek, dayName, dayShort, momentName, weekdayOf } from '../lib/dayLabel';
 import type { DraftPayload } from '../../supabase/functions/_shared/plan_admin';
 import type { HubRef } from '../router';
 import { paintDraftBar } from './draftBar';
@@ -55,6 +55,8 @@ interface State {
   preview: { view: ViewPlan; payload: DraftPayload } | null;
   tab: Tab | null;
   week: number;
+  /** Phone: the days opened in the week breakdown. */
+  openDays: Set<string>;
   /** What the last action left to say. */
   notice: string;
 }
@@ -72,7 +74,7 @@ export async function renderPlan(root: HTMLElement, hub: HubRef): Promise<void> 
     const [today, { hub: cfg, roles }, heads] = await Promise.all([syncServerNow(), fetchHubConfig(hub.hub_slug), fetchPlanHeads(hub.hub_slug)]);
     const [draft, active] = await Promise.all([heads.draft && draftsOpen(hub.hub_slug) ? fetchPlan(heads.draft) : null, heads.active ? fetchPlan(heads.active) : null]);
     if (!box.isConnected) return;
-    const st: State = { hub, cfg, roles, today, hasDraft: heads.draft !== null, draft, active, preview: null, tab: draft ? 'draft' : active ? 'active' : null, week: 1, notice: '' };
+    const st: State = { hub, cfg, roles, today, hasDraft: heads.draft !== null, draft, active, preview: null, tab: draft ? 'draft' : active ? 'active' : null, week: 1, openDays: new Set(), notice: '' };
     st.week = currentWeek(shown(st), today);
     paint(box, st);
   } catch (e) {
@@ -244,14 +246,21 @@ function rolesCard(p: ViewPlan, st: State): string {
     const slots = p.slots.filter((s) => s.role === k && !s.extra);
     const cap = slots.reduce((t, s) => t + s.capacity, 0);
     const load = slots.reduce((t, s) => t + slotTotals(s.units).load, 0);
+    const d = dayStats(slots);
     return `
       <div class="ic-role">
         <div class="c-between"><b>${esc(roleLabel(st, k))}</b><span class="c-num ic-nowrap">${r0(load)} <span class="ic-muted">· guía ${r0(cap)}</span></span></div>
         ${loadBar(load, cap)}
+        ${d ? `<dl class="ic-role-days">
+          <div><dt>Días</dt><dd class="c-num">${fmtInt(d.days)}</dd></div>
+          <div><dt>Promedio</dt><dd class="c-num">${r0(d.avg)}</dd></div>
+          <div><dt>Mínimo</dt><dd class="c-num">${r0(d.min.load)}</dd><dd class="ic-role-when">${esc(dayShort(d.min.day, p))}</dd></div>
+          <div><dt>Máximo</dt><dd class="c-num">${r0(d.max.load)}</dd><dd class="ic-role-when">${esc(dayShort(d.max.day, p))}</dd></div>
+        </dl>` : ''}
         ${sections.get(k) ? `<span class="ic-muted ic-small">Sección ${esc(sections.get(k))}</span>` : ''}
       </div>`;
   });
-  return `<section class="c-card ic-card"><h2 class="ic-subhead">Carga por rol en el ciclo</h2><div class="ic-roles">${rows.join('')}</div></section>`;
+  return `<section class="c-card ic-card"><h2 class="ic-subhead">Carga por rol en el ciclo</h2><p class="c-help">Días con ubicaciones por confirmar, y la carga de cada uno: promedio, el día con menos y el día con más.</p><div class="ic-roles">${rows.join('')}</div></section>`;
 }
 
 // ───────────── week × role × day grid ─────────────
@@ -289,16 +298,47 @@ function weekGrid(p: ViewPlan, st: State): string {
         <table class="c-table ic-grid">
           <thead><tr><th>Rol</th>${days.map((d) => `<th${d === st.today ? ' class="is-today"' : ''}>${esc(dayInWeek(d))}${d === st.today ? ' · hoy' : ''}</th>`).join('')}<th>Total de la semana</th></tr></thead>
           <tbody>${rows.join('')}</tbody>
+          <tfoot><tr><th scope="row">Total del día${extras.length ? '<span class="ic-muted ic-small">con bloque extra</span>' : ''}</th>${days.map((d) => `<td class="ic-total">${totalNums(slots.filter((s) => s.day === d))}</td>`).join('')}<td class="ic-total">${totalNums(slots)}</td></tr></tfoot>
         </table>
       </div>
+      ${dayCards(slots, days, roleKeys, st, movable)}
     </section>`;
 }
 
-/** What a person gets in the whole week: products on their locations and those expected with stock. */
-function weekTotal(slots: ViewSlot[]): string {
-  const t = slotTotals(slots.flatMap((s) => s.units));
-  return `<td class="ic-total"><div class="ic-cell-nums"><b class="c-num">${fmtInt(t.skus)} SKUs</b><span class="c-num">${fmtInt(t.positive)} con stock</span></div></td>`;
+/** The same week on a phone: one card per day with its total, opened to see each role, and the week's total at the end. */
+function dayCards(slots: ViewSlot[], days: string[], roleKeys: RoleKey[], st: State, movable: boolean): string {
+  if (!days.some((d) => st.openDays.has(d))) {
+    const first = days.includes(st.today) ? st.today : days[0];
+    if (first) st.openDays.add(first);
+  }
+  const cards = days.map((d) => {
+    const of = slots.filter((s) => s.day === d);
+    const roles = roleKeys.flatMap((k) => of.filter((s) => s.role === k && !s.extra)).concat(of.filter((s) => s.extra));
+    return `
+      <details class="c-card ic-day" data-open-day="${d}"${st.openDays.has(d) ? ' open' : ''}>
+        <summary><b class="ic-day-name">${esc(dayInWeek(d))}${d === st.today ? ' · hoy' : ''}</b>${totalNums(of)}<span class="ic-chev" aria-hidden="true">›</span></summary>
+        ${roles.map((s) => `<div class="ic-day-role"><h3>${esc(roleLabel(st, s.role))}${s.extra ? ' <span class="ic-muted ic-small">bloque extra, fuera de capacidad</span>' : ''}</h3>${cell(s, movable && d >= st.today)}</div>`).join('')}
+      </details>`;
+  }).join('');
+  const line = (label: string, of: ViewSlot[]) => (of.length ? `<div class="ic-day-line"><span>${esc(label)}</span>${totalNums(of)}</div>` : '');
+  return `
+    <div class="ic-days">${cards}
+      <div class="c-card ic-day-total">
+        <div class="ic-day-line"><b>Total de la semana</b>${totalNums(slots)}</div>
+        ${roleKeys.map((k) => line(roleLabel(st, k), slots.filter((s) => s.role === k && !s.extra))).join('')}
+        ${line('Bloque extra', slots.filter((s) => s.extra))}
+      </div>
+    </div>`;
 }
+
+/** Products on the locations of these visits and those expected with stock. */
+function totalNums(slots: ViewSlot[]): string {
+  const t = slotTotals(slots.flatMap((s) => s.units));
+  return `<div class="ic-cell-nums"><b class="c-num">${fmtInt(t.skus)} SKUs</b><span class="c-num">${fmtInt(t.positive)} con stock</span></div>`;
+}
+
+/** What a person gets in the whole week. */
+const weekTotal = (slots: ViewSlot[]): string => `<td class="ic-total">${totalNums(slots)}</td>`;
 
 function cell(s: ViewSlot, movable: boolean): string {
   const t = slotTotals(s.units);
@@ -358,6 +398,10 @@ function wire(box: HTMLElement, st: State): void {
   box.querySelectorAll<HTMLButtonElement>('[data-week]').forEach((b) => b.addEventListener('click', () => {
     st.week = Number(b.dataset.week);
     paint(box, st);
+  }));
+  box.querySelectorAll<HTMLDetailsElement>('[data-open-day]').forEach((d) => d.addEventListener('toggle', () => {
+    if (d.open) st.openDays.add(d.dataset.openDay!);
+    else st.openDays.delete(d.dataset.openDay!);
   }));
   box.querySelector('[data-action="generate"]')?.addEventListener('click', () => void onGenerate(box, st));
   box.querySelector('[data-action="save"]')?.addEventListener('click', () => void onSave(box, st));

@@ -207,6 +207,18 @@ describe('migration 0009 on PGlite', () => {
     expect(r.who).toEqual([['aux_inv', null], ['extra', 'Jesus Zamora']]);
     expect(r.rows).toEqual([['AAA111', d, 0, '15:30'], ['BBB222', d, 1, '16:05']]);
     expect(r.last_local_date).toBe(d);
+    // 0016: what was typed as 0 carries a 0; the typed quantity wins over the system's.
+    await db.query(`update public.ic_conf_events set qty_manual = 0, qty_auto = 5 where src_key = 'c1'`);
+    await db.query(`update public.ic_conf_events set qty_manual = 3, qty_auto = 0 where src_key = 'c2'`);
+    const z = await one<{ r: { rows: unknown[][] } }>(`select public.ic_conf_for_plan('mh-avicola', $1::date - 3, $1::date + 3) r`, [d]);
+    expect(z.r.rows).toEqual([['AAA111', d, 0, '15:30', 0], ['BBB222', d, 1, '16:05']]);
+    // 0017: less than a second from another confirmation of the same login = saved together.
+    await db.query(`
+      insert into public.ic_conf_events (hub_slug, sku, login, role_key, local_date, event_ts, qty_manual, src_key) values
+        ('mh-avicola', 'CCC333', 'aux.inventario.avi', 'aux_inv', $1::date, ($1::date + time '15:30:00.02') at time zone 'America/Monterrey', 4, 'c3'),
+        ('mh-avicola', 'DDD444', 'aux.inventario.avi', 'aux_inv', $1::date, ($1::date + time '15:30:09') at time zone 'America/Monterrey', 4, 'c4')`, [d]);
+    const b = await one<{ r: { rows: unknown[][] } }>(`select public.ic_conf_for_plan('mh-avicola', $1::date - 3, $1::date + 3) r`, [d]);
+    expect(b.r.rows).toEqual([['AAA111', d, 0, '15:30', 0, 1], ['CCC333', d, 0, '15:30', 1, 1], ['DDD444', d, 0, '15:30'], ['BBB222', d, 1, '16:05']]);
     expect(JSON.stringify(r)).not.toMatch(/@|aux\.inventario/);
     await expect(db.query(`select public.ic_conf_for_plan('mh-avicola', '2026-01-01', '2026-06-01')`)).rejects.toThrow(/IC_RANGE/);
     const { ok } = await one<{ ok: boolean }>(`select has_function_privilege('anon', 'public.ic_conf_for_plan(text, date, date)', 'execute')
@@ -564,5 +576,24 @@ describe('migration 0014 on PGlite: flags, stock of a past day, half-loaded days
     expect(await through()).toBe(before);
     await conf('rest', await imp(await0));
     expect(await through()).toBe(day);
+  });
+});
+
+// ───────────── 0018: deltas ─────────────
+describe('migration 0018 on PGlite', () => {
+  it('ic_deltas: Retool\'s delta, the Sheet\'s $ or the latest price, small kg differences out, no e-mails', async () => {
+    await db.exec(`insert into public.ic_conf_events (hub_slug, sku, login, role_key, local_date, event_ts, qty_manual, qty_auto, delta, delta_money, kg_pz, src_key) values
+      ('mh-condesa', 'DLT001', 'aux.inventario.x@x.test', 'aux_inv', '2031-03-03', '2031-03-03T16:00Z', 10, 7, 2, 40, 'Pz', 'd1'),
+      ('mh-condesa', 'DLT001', 'aux.inventario.x@x.test', 'aux_inv', '2031-03-04', '2031-03-04T16:00Z', 5, 5, -3, null, 'Pz', 'd2'),
+      ('mh-condesa', 'DLT002', 'aux.inventario.x@x.test', 'aux_inv', '2031-03-04', '2031-03-04T16:01Z', 5, 9, 0, 0, 'Pz', 'd3'),
+      ('mh-condesa', 'DLT003', 'ana.ruiz@x.test', 'extra', '2031-03-04', '2031-03-04T16:02Z', 5, 5, -0.05, -1, 'Kg', 'd4'),
+      ('mh-condesa', 'DLT004', 'ana.ruiz@x.test', 'extra', '2031-03-04', '2031-03-04T16:03Z', 5, 5, 1, null, 'Pz', 'd5')`);
+    const { r } = await one<{ r: { people: unknown[]; top: { sku: string; money: number }[] } }>(`select public.ic_deltas('mh-condesa', '2031-03-01', '2031-03-05') r`);
+    expect(r.people).toEqual([
+      { role: 'aux_inv', name: null, n: 3, more: 1, less: 1, more_money: 40, less_money: 60, no_price: 0 },
+      { role: 'extra', name: 'Ana Ruiz', n: 2, more: 1, less: 0, more_money: 0, less_money: 1, no_price: 1 },
+    ]);
+    expect(r.top.map((t) => [t.sku, t.money])).toEqual([['DLT001', -60], ['DLT001', 40], ['DLT003', -1]]);
+    expect(JSON.stringify(r)).not.toMatch(/@/);
   });
 });

@@ -8,6 +8,40 @@ The sorting isn't final. Build the skeleton: the app must work from whatever dat
 coverage table and suggested move in these notes and in the spec is provisional: don't design for it, report it or ask Jose to act on it.
 He will say when the data is correct; drafts are generated then.
 
+## 2026-12-21 — flags: confirmed on the computer, and possible wrong positions
+**Live:** migrations 0017, 0018 and 0019 (2026-12-21, with Jose's yes; 0019 fixes 0018's speed: without it `ic_deltas` timed out from the 6th call on).
+The screens need his push.
+- **The workflow (Jose):** people confirm at the rack with Registro móvil. Registro de inventario on a computer isn't the proper way, and nobody at a rack can
+  confirm a 0: they only see what is there.
+- **Desempeño › "Confirmado en Registro de inventario"** (`src/lib/desempeno/desk.ts`): per person and day, last 4 weeks, coordinators included, Calidad left out
+  (the computer is their normal way: Jose). Detected by time:
+  saved less than 1 second from another of the same login. Since Nov 10, 36,482 came under 1 s after the previous one, 54 between 1 and 5 s, the rest later.
+  A single product saved on the computer can't be told apart. They still count toward the racks (unless 0): Jose asked to flag them, not to exclude them.
+- **Productos a revisar › "Posibles posiciones equivocadas"** (`src/lib/positions.ts`): a product confirmed among another rack's products on 2 different days.
+  Never the rack next to its own (H-1 and H-2): too close to say (Jose).
+  Covers wrong rack, sin estante and no position. Computer lists and zeros are left out. The rules are in the file's header. Nothing is stored: it leaves when
+  the sorting changes. Tested first on Nov 10–Dec 18: the guess matches the sorting 98% of the time, so the rest are the candidates.
+- **Desempeño › Deltas** (`ic_deltas`, `src/lib/desempeno/deltas.ts`), first version, Jose will say how he wants it: positive, negative, absolute and net, as % of
+  confirmations and $, for the hub and per person, plus the 10 differences of most $. Uses Retool's `delta`; `qty_manual - qty_auto` is wrong because `qty_auto` is the
+  end-of-day stock, sales included. Weighed products: under 0.1 kg isn't a difference.
+- **The $ is the Sheet's "Delta $"**, or the product's latest price in it (the daily file has no $). Masterview's copy in Supabase has no price column, so whether
+  that is the source price isn't confirmed. When Masterview's upload brings Source Price, `ic_deltas` should use it. If the Sheet stops, new products have no $.
+- Checked in the browser at phone width with real data and 0017's field approximated in the tab.
+
+## 2026-12-21 — a confirmation of 0 doesn't count toward a rack's goal
+**Live:** migration 0016 and `ic-admin` (2026-12-21, with Jose's yes). The screens need his push.
+- **Rule (Jose):** a typed 0 (`qty_manual`; the system's quantity only if it's missing) doesn't confirm what is physically there, so it doesn't count in "Hecho",
+  the weekly close or Desempeño's on-time racks. Seguimiento shows "3 en 0, no cuentan". The same product confirmed with units in the window does count.
+- **Unchanged, zeros still count:** products confirmed per day in Desempeño (the work done), "Productos confirmados en el ciclo", and Mi día's Pendientes.
+- **Known effect:** the goal keeps the stock expected when the plan was made, so a rack whose products sold out since can't always reach it.
+- **"Sin estante" raise the goal but don't add to the count:** Jose leaves the fix for a future version.
+## 2026-12-21 — Plan on the phone, totals per day, days per role
+Only screens (`src/pages/plan.ts`, `dayStats` in `src/lib/plan/model.ts`); no migration or deploy. **Left for Jose:** push.
+- **Under 860px the week is a card per day** instead of the wide table: day total on the card, opened to see each role, and "Total de la semana" with each
+  role at the end. Today's card (or the first day) starts open. No sideways scroll.
+- **"Total del día"** is the table's last row on a computer. Day and week totals include the bloque extra.
+- **"Carga por rol en el ciclo"** adds days, average, lightest and heaviest day. Only days with locations count, without the bloque extra; same measure as the load.
+
 ## 2026-12-21 — daily files automated, "¿Nada que hacer?", Productos a revisar
 **Live:** migrations 0014 and 0015, `ic-admin` and `ic-flag` (2026-12-21, at Jose's request). "No está ahí" was saved, reloaded and undone live in Cumbres.
 Not tried live, they need the admin PIN: "Resuelto" and "Editar plan activo". **Left for Jose:** push.

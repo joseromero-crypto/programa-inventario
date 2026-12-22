@@ -2,13 +2,28 @@
 import { describe, expect, it } from 'vitest';
 import { generate } from '../src/generator';
 import { ANCHOR_MONDAY, buildGeneratorInput, type RawInputs } from '../src/lib/plan/inputs';
-import { slotTotals, toDraftPayload, unitTags, viewFromPayload } from '../src/lib/plan/model';
+import { dayStats, slotTotals, toDraftPayload, unitTags, viewFromPayload } from '../src/lib/plan/model';
 import { mondayOf } from '../src/lib/time';
 import { parseAdminRequest, rpcCall, sqlError } from '../supabase/functions/_shared/plan_admin';
 import { CONTRY_RULES, contryInput } from './generator/helpers';
 
 const plan = generate(contryInput());
 const payload = toDraftPayload(plan, [], { sorting_version: 'v' });
+
+describe('dayStats', () => {
+  const unit = (load: number) => ({ ...viewFromPayload(payload).slots.find((s) => s.units.length)!.units[0]!, load });
+  it('counts days with locations, with average, lightest and heaviest', () => {
+    expect(dayStats([
+      { day: '2026-11-12', units: [unit(30)] },
+      { day: '2026-11-10', units: [unit(10), unit(20)] },
+      { day: '2026-11-11', units: [] },
+      { day: '2026-11-13', units: [unit(90)] },
+    ])).toEqual({ days: 3, avg: 50, min: { day: '2026-11-10', load: 30 }, max: { day: '2026-11-13', load: 90 } });
+  });
+  it('is null when nothing is planned', () => {
+    expect(dayStats([{ day: '2026-11-10', units: [] }])).toBeNull();
+  });
+});
 
 describe('mondayOf', () => {
   it('gives the Monday of the week', () => {

@@ -65,6 +65,13 @@ describe('matching', () => {
     expect(m(conf(8, '2026-11-10', 0)).status).toBe('done');
     expect(m(conf(8, '2026-11-11', 0)).doneOn).toBe('2026-11-11');
   });
+  it('a confirmation of 0 does not count, unless the product is also confirmed with units', () => {
+    const zero = conf(3, '2026-11-11', 0, 7).map(([s, d, w, h]): ConfRow => [s, d, w, h, 0]);
+    const r = m([...conf(7, '2026-11-11', 0), ...zero]);
+    expect([r.status, r.byRole, r.byAnyone, r.zeros, r.people[0]!.skus]).toEqual(['overdue', 7, 7, 3, 7]);
+    const again = m([...conf(7, '2026-11-11', 0), ...zero, ...conf(1, '2026-11-11', 0, 7)]);
+    expect([again.status, again.byAnyone, again.zeros]).toEqual(['done', 8, 2]);
+  });
   it('late within the window, other role, coordinator', () => {
     expect(m(conf(8, '2026-11-13', 0)).status).toBe('late');
     expect(m(conf(8, '2026-11-11', 1)).status).toBe('other');

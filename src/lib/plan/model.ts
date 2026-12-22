@@ -147,6 +147,28 @@ export function slotTotals(units: ViewUnit[]): SlotTotals {
   return { load, skus: Math.round(skus), positive: Math.round(positive), locations: units.length };
 }
 
+export interface DayLoad { day: string; load: number }
+export interface DayStats {
+  days: number; // days with at least one location
+  avg: number;
+  min: DayLoad;
+  max: DayLoad;
+}
+
+/** Load per day with locations; days with nothing to confirm don't count. Ties keep the earliest day. null: no such day. */
+export function dayStats(slots: Pick<ViewSlot, 'day' | 'units'>[]): DayStats | null {
+  const byDay = new Map<string, number>();
+  for (const s of slots) if (s.units.length) byDay.set(s.day, (byDay.get(s.day) ?? 0) + slotTotals(s.units).load);
+  const list = [...byDay].map(([day, load]) => ({ day, load })).sort((a, b) => (a.day < b.day ? -1 : 1));
+  if (!list.length) return null;
+  return {
+    days: list.length,
+    avg: list.reduce((t, d) => t + d.load, 0) / list.length,
+    min: list.reduce((m, d) => (d.load < m.load ? d : m)),
+    max: list.reduce((m, d) => (d.load > m.load ? d : m)),
+  };
+}
+
 /** "congeladores grupo A" on odd global weeks, B on even (same rule as the generator). */
 export const freezerGroup = (globalWeek: number): 'A' | 'B' => (globalWeek % 2 === 1 ? 'A' : 'B');
 
