@@ -335,10 +335,17 @@ button.ic-unit:hover{background:var(--c-surface-hover);border-color:var(--c-line
 /* Administración's six tabs don't fit in one line on a phone */
 @media (max-width:640px){.ic-seg-wrap{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border-radius:var(--r-lg,20px)}.ic-seg-wrap>button{white-space:normal;line-height:1.2}}
 
-/* Desempeño › Deltas */
-.ic-deltas{width:100%;border-collapse:collapse;font-size:14px;margin-bottom:var(--s-2)}
-.ic-deltas th,.ic-deltas td{padding:7px 0;text-align:right;white-space:nowrap}
-.ic-deltas th:first-child{text-align:left}
-.ic-deltas thead th{font-size:12px;font-weight:600;color:var(--c-muted)}
-.ic-deltas tbody th,.ic-deltas tbody td{border-top:1px solid var(--c-line)}
-.ic-deltas tbody td{font-weight:700}
+/* Desempeño: period and Deltas */
+.ic-des-period{display:flex;flex-wrap:wrap;gap:var(--s-3)}
+.ic-des-period .c-field{flex:1 1 150px;max-width:320px;min-width:0}
+.ic-dline{border-top:1px solid var(--c-line)}
+.ic-dline:first-child{border-top:none}
+.ic-dline>summary{display:grid;grid-template-columns:minmax(0,1fr) 64px 92px;gap:var(--s-2);align-items:center;min-height:44px;cursor:pointer;font-size:14px;font-weight:600;list-style:none}
+.ic-dline>summary::-webkit-details-marker{display:none}
+.ic-dline>summary>:not(:first-child){text-align:right;white-space:nowrap}
+.ic-dline[open]>summary{color:var(--c-teal-dark)}
+.ic-dline .ic-prods{margin-bottom:var(--s-3);padding-left:var(--s-3);border-left:2px solid var(--c-line)}
+.ic-dline>.c-help{margin-bottom:var(--s-3)}
+.ic-dnest{padding-left:var(--s-3);margin-bottom:var(--s-3)}
+.ic-block{display:block}
+.ic-right{text-align:right}

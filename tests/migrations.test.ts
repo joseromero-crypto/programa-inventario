@@ -581,7 +581,7 @@ describe('migration 0014 on PGlite: flags, stock of a past day, half-loaded days
 
 // ───────────── 0018, 0020: deltas ─────────────
 describe('ic_deltas on PGlite (0020: daily files and Masterview prices)', () => {
-  type R = { days: number; first: string; groups: Record<string, unknown>[]; top: { sku: string; money: number; note: string | null }[]; fixed: { sku: string; halves: { money: number; note: string | null }[] }[] };
+  type R = { days: number; first: string; groups: Record<string, unknown>[]; rows: unknown[][]; names: Record<string, string>; fixed: { sku: string; halves: { money: number; note: string | null }[] }[] };
   const deltas = async (from: string, to: string) => (await one<{ r: R }>(`select public.ic_deltas('mh-condesa', $1, $2) r`, [from, to])).r;
   let k = 0;
   const add = (sku: string, day: string, conf: number | null, delta: number | null, o: { role?: string; login?: string; kg?: boolean; note?: string } = {}) =>
@@ -601,10 +601,13 @@ describe('ic_deltas on PGlite (0020: daily files and Masterview prices)', () => 
     const r = await deltas('2031-03-01', '2031-03-05');
     expect(r).toMatchObject({ days: 3, first: '2031-03-03', fixed: [] });
     expect(r.groups).toEqual([
-      { role: 'aux_inv', name: null, cat: null, n: 2, diff: 2, more_money: 10, less_money: 60, expected: 300, no_price: 0 },
-      { role: 'extra', name: 'Ana Ruiz', cat: null, n: 2, diff: 1, more_money: 0.13, less_money: 0, expected: 24.88, no_price: 1 },
+      { role: 'aux_inv', name: null, cat: null, n: 2, expected: 300, expected_qty: 30 },
+      { role: 'extra', name: 'Ana Ruiz', cat: null, n: 2, expected: 24.88, expected_qty: 13.95 },
     ]);
-    expect(r.top.map((t) => [t.sku, t.money, t.note])).toEqual([['DLT001', -60, null], ['DLT002', 10, null], ['DLT002', 0.13, 'avisar a  hoy']]);
+    expect(r.rows).toEqual([
+      ['DLT001', '2031-03-03', 'aux_inv', null, null, -6, 0, -60, null], ['DLT002', '2031-03-04', 'aux_inv', null, null, 4, 0, 10, null],
+      ['DLT002', '2031-03-05', 'extra', 'Ana Ruiz', null, 0.05, 1, 0.13, 'avisar a  hoy'], ['DLT003', '2031-03-05', 'extra', 'Ana Ruiz', null, 1, 0, null, null],
+    ]);
     expect(JSON.stringify(r)).not.toMatch(/@/);
   });
   it('an error and its correction leave the totals together, and are listed', async () => {
@@ -619,10 +622,14 @@ describe('ic_deltas on PGlite (0020: daily files and Masterview prices)', () => 
     await add('PAR5', '2031-05-01', 100, 100); await add('PAR5', '2031-05-09', 1, -100); // 8 days
     const r = await deltas('2031-05-01', '2031-05-10');
     expect(r.fixed.map((f) => [f.sku, f.halves.map((h) => [h.money, h.note])])).toEqual([['PAR1', [[7500, 'error de captura'], [-7350, null]]]]);
-    expect(r.top[0]).toMatchObject({ sku: 'PAR3', money: -144130, note: 'se multiplicó por la caja' });
-    expect(r.groups[0]).toMatchObject({ n: 11, diff: 9, more_money: 7400 + 20 + 1000 + 200 + 1000, less_money: 800 + 144130 + 200 + 1000 });
+    expect(r.rows.filter((x) => x[0] === 'PAR1').map((x) => x[7])).toEqual([20, 7400]);
+    expect(r.rows.find((x) => x[0] === 'PAR3')).toEqual(['PAR3', '2031-05-05', 'aux_inv', null, null, -14413, 0, -144130, 'se multiplicó por la caja']);
+    expect(r.rows).toHaveLength(9);
+    expect(r.groups[0]).toMatchObject({ n: 11 });
+    await add('PAR6', '2031-05-05', 10, 40); await add('PAR6', '2031-05-06', 10, -39); // no price: 30 pieces or more
+    expect((await deltas('2031-05-01', '2031-05-10')).fixed.map((f) => f.sku)).toContain('PAR6');
     // The first half is before the window: the correction still leaves the totals.
-    expect((await deltas('2031-05-07', '2031-05-07'))).toMatchObject({ groups: [{ n: 1, diff: 0, less_money: 0 }], fixed: [{ sku: 'PAR1' }] });
+    expect((await deltas('2031-05-07', '2031-05-07'))).toMatchObject({ groups: [{ n: 1, expected: 0 }], rows: [], fixed: [{ sku: 'PAR1' }] });
   });
   it("the daily file's numbers replace the ones the Sheet brought", async () => {
     const e = { sku: 'FIL1', barcode: null, login: 'x@x.test', role_key: 'aux_inv', event_ts: '2026-01-05T16:00:00.000Z', qty_manual: 2, qty_conf: 120, qty_auto: 117, qty_app: 117, delta: -7, categoria: null, tiers: null, kg_pz: 'Pz', notas: 'mna', src_key: 'fil1' };

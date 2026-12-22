@@ -8,12 +8,10 @@ export const WINDOW_DAYS = 28;
 
 export interface DayCount { day: string; n: number }
 
-/** The last 4 weeks up to yesterday, cut at the last day with data. null = no data in them. */
-export function recentWindow(today: string, through: string | null): { from: string; to: string } | null {
-  const from = addDays(today, -WINDOW_DAYS);
-  const yesterday = addDays(today, -1);
-  if (through === null || through < from) return null;
-  return { from, to: through < yesterday ? through : yesterday };
+/** The period, cut at the last day with data. null = no data in it. */
+export function cutAtData(range: { from: string; to: string }, through: string | null): { from: string; to: string } | null {
+  if (through === null || through < range.from || range.to < range.from) return null;
+  return { from: range.from, to: through < range.to ? through : range.to };
 }
 
 /** Per role: the hub's workdays in the window, plus any other day they confirmed something. */

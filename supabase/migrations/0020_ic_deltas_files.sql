@@ -70,9 +70,11 @@ begin
 end
 $$;
 
--- A capture error and its correction: the same product, opposite signs, both of $300 or more, the smaller at least 90% of the larger,
--- up to 7 days apart, with no other difference of $300 in between. Both halves leave every total and are listed in 'fixed'.
+-- A capture error and its correction: the same product, opposite signs, both of $300 or more (30 pz or kg without a price), the smaller at least 90% of the larger,
+-- up to 7 days apart, with no other difference that large in between. Both halves leave every total and are listed in 'fixed'.
 -- A large difference without its other half still counts; its note, if any, is shown.
+-- groups: per person and category, what was confirmed. rows: every difference left, [sku, day, role, name, cat, delta, kg, money, note];
+-- the app adds them up (src/lib/desempeno/deltas.ts).
 create or replace function public.ic_deltas(p_hub text, p_from date, p_to date)
 returns jsonb
 language plpgsql
@@ -100,15 +102,14 @@ begin
       order by c.sku, lower(c.city) = (select h.city from public.ic_hub_config h where h.hub_slug = p_hub) desc, lower(c.city) = 'monterrey' desc, c.city
     ),
     d as (
-      select ev.*, ev.delta * p.price as money, greatest(ev.qty_conf - ev.delta, 0) * p.price as expected,
-             case when ev.kg and abs(ev.delta) < 0.1 then 0 else sign(ev.delta) end as way
+      select ev.*, ev.delta * p.price as money, greatest(ev.qty_conf - ev.delta, 0) as had, p.price
       from ev left join price p on p.sku = ev.sku
     ),
     big as (
       select b.*, coalesce(sign(b.delta) = -sign(b.delta2) and b.day2 - b.local_date <= 7
                and least(abs(b.delta), abs(b.delta2)) >= 0.9 * greatest(abs(b.delta), abs(b.delta2)), false) as hit
       from (select d.id, d.sku, d.local_date, d.delta, row_number() over w as rn, lead(d.id) over w as id2, lead(d.delta) over w as delta2, lead(d.local_date) over w as day2
-            from d where abs(d.money) >= 300 window w as (partition by d.sku order by d.event_ts, d.id)) b
+            from d where coalesce(abs(d.money) >= 300, abs(d.delta) >= 30) window w as (partition by d.sku order by d.event_ts, d.id)) b
     ),
     -- In a chain (+, -, +) a difference is used once: the 1st with the 2nd, the 3rd stays.
     pair as (
@@ -120,27 +121,24 @@ begin
     ),
     w as (select * from d where local_date >= p_from),
     c as (select * from w where id not in (select id from pair union all select id2 from pair)),
+    cat as (
+      select m.sku, case lower(trim(m.raw->>'Assembly Category (options are: frutas y verduras, carnes, abarrotes)'))
+               when 'frutas y verduras' then 'fyv' when 'carnes' then 'carnes' when 'abarrotes' then 'abarrotes' end as cat
+      from public.mv_products m where m.sku in (select sku from w)
+    ),
     g as (
-      select w.role_key as role, w.name,
-             case lower(trim(m.raw->>'Assembly Category (options are: frutas y verduras, carnes, abarrotes)'))
-               when 'frutas y verduras' then 'fyv' when 'carnes' then 'carnes' when 'abarrotes' then 'abarrotes' end as cat,
-             count(*) as n, count(*) filter (where c.way <> 0) as diff,
-             round(coalesce(sum(c.money) filter (where c.delta > 0), 0), 2) as more_money,
-             round(coalesce(sum(-c.money) filter (where c.delta < 0), 0), 2) as less_money,
-             round(coalesce(sum(c.expected), 0), 2) as expected,
-             count(*) filter (where c.way <> 0 and c.money is null) as no_price
-      from w left join c on c.id = w.id left join public.mv_products m on m.sku = w.sku
+      select w.role_key as role, w.name, cat.cat, count(*) as n,
+             round(coalesce(sum(c.had * c.price), 0), 2) as expected, round(coalesce(sum(c.had), 0), 2) as expected_qty
+      from w left join c on c.id = w.id left join cat on cat.sku = w.sku
       group by 1, 2, 3
     )
     select jsonb_build_object(
       'days', (select count(distinct local_date) from w),
       'first', (select min(local_date) from w),
       'groups', coalesce((select jsonb_agg(to_jsonb(g) order by g.role, g.name nulls first, g.cat nulls last) from g), '[]'::jsonb),
-      'top', coalesce((
-        select jsonb_agg(jsonb_build_object('sku', t.sku, 'name', coalesce(m.name, t.sku), 'day', t.local_date, 'role', t.role_key, 'who', t.name,
-                 'delta', round(t.delta, 2), 'unit', case when t.kg then 'kg' else 'pz' end, 'money', round(t.money, 2), 'note', t.note) order by abs(t.money) desc, t.sku)
-        from (select * from c where money <> 0 order by abs(money) desc, sku limit 10) t
-        left join public.mv_products m on m.sku = t.sku), '[]'::jsonb),
+      'rows', coalesce((select jsonb_agg(jsonb_build_array(c.sku, c.local_date, c.role_key, c.name, cat.cat, round(c.delta, 3), c.kg::int, round(c.money, 2), c.note) order by c.event_ts, c.id)
+        from c left join cat on cat.sku = c.sku where c.delta <> 0), '[]'::jsonb),
+      'names', coalesce((select jsonb_object_agg(m.sku, m.name) from public.mv_products m where m.name is not null and m.sku in (select sku from c where delta <> 0)), '{}'::jsonb),
       'fixed', coalesce((
         select jsonb_agg(jsonb_build_object('sku', a.sku, 'name', coalesce(m.name, a.sku), 'unit', case when a.kg then 'kg' else 'pz' end, 'halves', jsonb_build_array(
                  jsonb_build_object('day', a.local_date, 'role', a.role_key, 'who', a.name, 'delta', round(a.delta, 2), 'money', round(a.money, 2), 'note', a.note),

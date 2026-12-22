@@ -22,14 +22,17 @@ The screens need his push.
   Covers wrong rack, sin estante and no position. Computer lists and zeros are left out. The rules are in the file's header. Nothing is stored: it leaves when
   the sorting changes. Tested first on Nov 10–Dec 18: the guess matches the sorting 98% of the time, so the rest are the candidates.
 - **Desempeño › Deltas** (`ic_deltas`, `src/lib/desempeno/deltas.ts`). **Never from the Sheet (Jose):** daily files + Masterview only; the Sheet was read once to copy
-  his boss's formula (tab "Desempeño auxiliares"). **Not live yet: needs, in order,** migration 0020, `ic-daily` redeployed, the loaded files sent again (7 hubs Dec 18,
-  Cumbres Dec 17: its CSV is only in the bucket `ic-registros`), and the prices (below). Then push. 0020 before the push, or the card fails.
+  his boss's formula (tab "Desempeño auxiliares"). Live (2026-12-21, with Jose's yes): migration 0020, `ic-daily`, and the 8 loaded files sent again.
+  Missing: the prices (below) and the push of the screens.
+  - The screen: Dinero / Piezas switch (without prices only Piezas; a kilo counts as a piece in its %), and every line opens its 5 largest differences (day, person, note).
+  - Period on top of Desempeño (`src/lib/desempeno/period.ts`): 4 weeks, the cycle, a week of the plan, a day, a range (10 weeks at most). It applies to every card, except
+    that with "4 weeks" the racks card stays on the whole plan so far.
   - % = |delta $| / $ expected; expected = (counted − delta) × price, never under 0. delta = Retool's + Merma (MNA). price = Source Price **Sin IVA**.
     Checked with the 7 files of Dec 18 against his Sheet: Avícola 4.86% both; the others within 0.5 points, Guadalupe 1.0 (same deltas, newer prices in his).
     He prices every hub with one list; we use each hub's city (626 products differ).
   - Prices: `calii-invoice-reader` drops them. Its `MV_CITY_COLUMNS` now keeps "Source Price (Sin IVA)" (committed there, not pushed). After its deploy: Masterview screen ›
-    "Releer últimos archivos". Until then the card says the prices are missing.
-  - Error and correction (0020): same product, opposite signs, both ≥ $300, within 10%, up to 7 days: both leave the totals and are listed. No pair = it counts, with its note shown.
+    "Releer últimos archivos". Until then the card says the prices are missing. A price is always the last Masterview upload's, not the day's.
+  - Error and correction (0020): same product, opposite signs, both ≥ $300 (30 pz or kg without a price), within 10%, up to 7 days: both leave the totals and are listed. No pair = it counts, with its note shown.
     Contry's Cilantro −14,413 (Dec 7) has no pair: the error was on Dec 6, before the files start (Dec 7).
   - History: only days with a file. The morning task fills Dec 7 on, up to 35 files a run.
   - Under 0.1 kg isn't counted as "con diferencia"; its $ still adds up.
