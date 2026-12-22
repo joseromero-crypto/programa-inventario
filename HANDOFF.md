@@ -24,8 +24,12 @@ The screens need his push.
 - **Desempeño › Deltas** (`ic_deltas`, `src/lib/desempeno/deltas.ts`), first version, Jose will say how he wants it: positive, negative, absolute and net, as % of
   confirmations and $, for the hub and per person, plus the 10 differences of most $. Uses Retool's `delta`; `qty_manual - qty_auto` is wrong because `qty_auto` is the
   end-of-day stock, sales included. Weighed products: under 0.1 kg isn't a difference.
-- **The $ is the Sheet's "Delta $"**, or the product's latest price in it (the daily file has no $). Masterview's copy in Supabase has no price column, so whether
-  that is the source price isn't confirmed. When Masterview's upload brings Source Price, `ic_deltas` should use it. If the Sheet stops, new products have no $.
+- **The $ is the Sheet's "Delta $"**, or the product's latest price in it (the daily file has no $). It is the source price: checked on 6 products
+  against the Sheet's "Source price" tab. Masterview's copy in Supabase has no price column; if the Sheet stops, new products have no $.
+- **Waste (MNA) isn't a difference (Jose):** delta + Merma. The Sheet's "Delta Final" already is that (11,111 rows with Merma, 0 exceptions). The daily file
+  brought the raw delta: fixed in `daily_file.ts`, **needs `ic-daily` redeployed**. Loaded before the fix: only Cumbres, Dec 17 (576 rows), still raw.
+- Contry's Cilantro −14,413 (Dec 7) corrects a capture error of Dec 6 (its note in the Sheet: pieces multiplied by the box factor). Its positive half isn't in
+  the data: there are no Contry rows for Dec 6. The bridge doesn't bring the Sheet's "Notas".
 - Checked in the browser at phone width with real data and 0017's field approximated in the tab.
 
 ## 2026-12-21 — a confirmation of 0 doesn't count toward a rack's goal

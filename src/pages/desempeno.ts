@@ -131,7 +131,7 @@ function deltasCard(d: Deltas | Error | null, roles: RoleRow[]): string {
   return `
     <section class="c-card ic-card">
       <h2 class="ic-subhead ic-mt0">Deltas</h2>
-      <p class="c-help">Últimas 4 semanas, ${fmtInt(total.n)} confirmaciones. Positivo: se contó más de lo que decía el sistema. Negativo: se contó menos. Absoluto suma los dos; neto los resta. En kilos, menos de 0.1 kg no cuenta como diferencia.</p>
+      <p class="c-help">Últimas 4 semanas, ${fmtInt(total.n)} confirmaciones. Positivo: se contó más de lo que decía el sistema. Negativo: se contó menos. Absoluto suma los dos; neto los resta. El % es de confirmaciones, no de piezas. La merma (MNA) no cuenta como diferencia. En kilos, menos de 0.1 kg no cuenta como diferencia.</p>
       ${deltaTable(total)}
       ${big ? `<p class="c-help"><b>Una sola diferencia es ${fmtPct(Math.abs(big.money) / (total.more_money + total.less_money))} del absoluto:</b> ${esc(big.name)}, ${money(big.money)} el ${esc(formatDay(big.day))}. Revisa si fue un error de captura.</p>` : ''}
       <h3 class="ic-subhead">Por persona <span class="ic-muted">% con diferencia y dinero en absoluto</span></h3>

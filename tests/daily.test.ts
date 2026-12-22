@@ -46,6 +46,13 @@ describe('daily file', () => {
     expect(f.stock[1]).toEqual(['AAA002', 1.4, '[X-1-2]', 0, null, 1]);
     expect(f.stock[4]![1]).toBeNull();
   });
+  it("waste isn't an inventory difference: delta + Merma, like the Sheet's Delta Final", () => {
+    const at = conf('aux.inventario.uno@x.test', '2030-01-08T10:00:00.000-06:00');
+    const f = ask(csv([['AAA001', '-4', '4'], ['AAA002', '-7', '8'], ['AAA003', '-0.976', '0.769'], ['AAA004', '-2', ''], ['AAA005', '', '3']]
+      .map(([sku, d, m]) => item(sku!, '5', { ...at, 'Delta (MANUAL - AUTO)': d!, Merma: m! }))));
+    if ('error' in f) throw new Error(f.error);
+    expect(f.events.map((e) => e.delta)).toEqual([0, 1, -0.207, -2, null]);
+  });
   it('finds columns by name, in any order', () => {
     const f = ask(csv(good, [...HEADER].reverse()));
     expect('events' in f && f.events).toHaveLength(4);
