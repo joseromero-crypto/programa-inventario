@@ -1,30 +1,50 @@
-// The dates Desempeño looks at. Pure, tested. Always past days: today's file arrives tomorrow.
-import { addDays, daysBetween } from '../time';
-import { WINDOW_DAYS } from './stats';
+// The dates Desempeño looks at: weeks of the cycle, or plain dates. Pure, tested. Always past days: today's file arrives tomorrow.
+import { addDays, daysBetween, mondayOf } from '../time';
 
 export const MAX_DAYS = 70; // the database's limit per question
 
-/** What the selector holds: '4s' last 4 weeks, 'ciclo', '1'… a week of the plan, 'dia', 'rango'. */
-export interface Period { kind: string; day: string; from: string; to: string }
+export interface Range { from: string; to: string }
 export interface Cycle { start: string; weeks: number }
+/** by 'ciclo': the weeks chosen, none = all of it. by 'fecha': yesterday, the last 7 days, or the dates tapped in the calendar. */
+export interface Period { by: 'ciclo' | 'fecha'; weeks: number[]; dates: 'ayer' | '7d' | 'cal'; cal: Range | null }
 
-export const weekRange = (c: Cycle, week: number) => ({ from: addDays(c.start, (week - 1) * 7), to: addDays(c.start, week * 7 - 1) });
+export const weekRange = (c: Cycle, week: number): Range => ({ from: addDays(c.start, (week - 1) * 7), to: addDays(c.start, week * 7 - 1) });
+export const weekStarted = (c: Cycle, week: number, today: string) => weekRange(c, week).from < today;
 
-/** The plan's weeks that already started before today. */
-export const startedWeeks = (c: Cycle, today: string): number[] =>
-  Array.from({ length: c.weeks }, (_, i) => i + 1).filter((w) => weekRange(c, w).from < today);
-
-export function periodRange(p: Period, cycle: Cycle | null, today: string): { from: string; to: string } | { error: string } {
+/** The stretches of days to look at, in order; weeks in a row are one. Empty = nothing chosen or nothing has passed yet. */
+export function periodRanges(p: Period, cycle: Cycle | null, today: string): Range[] {
   const yesterday = addDays(today, -1);
-  const cut = (r: { from: string; to: string }) => ({ from: r.from, to: r.to < yesterday ? r.to : yesterday });
-  if (cycle && p.kind === 'ciclo') return cut({ from: cycle.start, to: addDays(cycle.start, cycle.weeks * 7 - 1) });
-  if (cycle && /^\d+$/.test(p.kind)) return cut(weekRange(cycle, Number(p.kind)));
-  if (p.kind === 'dia') return p.day ? cut({ from: p.day, to: p.day }) : { error: 'Elige el día.' };
-  if (p.kind === 'rango') {
-    if (!p.from || !p.to) return { error: 'Elige las dos fechas.' };
-    if (p.from > p.to) return { error: 'La primera fecha debe ser anterior a la segunda.' };
-    if (daysBetween(p.from, p.to) > MAX_DAYS) return { error: 'El rango puede ser de 10 semanas como máximo.' };
-    return cut(p);
-  }
-  return { from: addDays(today, -WINDOW_DAYS), to: yesterday };
+  let out: Range[];
+  if (p.by === 'ciclo') {
+    if (!cycle) return [];
+    out = [];
+    for (const w of p.weeks.length ? [...p.weeks].sort((a, b) => a - b) : Array.from({ length: cycle.weeks }, (_, i) => i + 1)) {
+      const r = weekRange(cycle, w);
+      const last = out[out.length - 1];
+      if (last && addDays(last.to, 1) === r.from) last.to = r.to;
+      else out.push(r);
+    }
+  } else if (p.dates === 'cal') out = p.cal ? [p.cal] : [];
+  else out = [{ from: p.dates === 'ayer' ? yesterday : addDays(today, -7), to: yesterday }];
+  return out.filter((r) => r.from <= yesterday).map((r) => ({ from: r.from, to: r.to < yesterday ? r.to : yesterday }));
+}
+
+/** Tapping a week turns it on or off; all of them, or none, is the whole cycle. */
+export function toggleWeek(weeks: number[], w: number, started: number): number[] {
+  const next = weeks.includes(w) ? weeks.filter((x) => x !== w) : [...weeks, w].sort((a, b) => a - b);
+  return next.length === started && started > 1 ? [] : next;
+}
+
+/** Two taps in the calendar, in any order; the same day twice is one day. null = too long. */
+export function tappedRange(a: string, b: string): Range | null {
+  const r = a <= b ? { from: a, to: b } : { from: b, to: a };
+  return daysBetween(r.from, r.to) > MAX_DAYS ? null : r;
+}
+
+/** The weeks (Monday to Sunday) that cover the month of `ymd`. */
+export function monthGrid(ymd: string): string[] {
+  const first = `${ymd.slice(0, 7)}-01`;
+  const out: string[] = [];
+  for (let d = mondayOf(first); d.slice(0, 7) <= ymd.slice(0, 7) || out.length % 7; d = addDays(d, 1)) out.push(d);
+  return out;
 }

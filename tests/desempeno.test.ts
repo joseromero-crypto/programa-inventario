@@ -1,7 +1,7 @@
 // Desempeño and the recommended capacity. Everything here is made up.
 import { describe, expect, it } from 'vitest';
-import { countDeltas, deltaLines, splitDeltas, topDeltas, type DeltaGroup, type DeltaRow } from '../src/lib/desempeno/deltas';
-import { periodRange, startedWeeks, type Period } from '../src/lib/desempeno/period';
+import { countDeltas, deltaLines, mergeDeltas, splitDeltas, topDeltas, type DeltaGroup, type DeltaRow } from '../src/lib/desempeno/deltas';
+import { monthGrid, periodRanges, tappedRange, toggleWeek, type Period } from '../src/lib/desempeno/period';
 import { confirmedPerDay, perWorkedDay, planStats, cutAtData } from '../src/lib/desempeno/stats';
 
 const who: [string, string | null][] = [['aux_inv', null], ['lider_am', null], ['extra', 'Alguien']];
@@ -59,22 +59,38 @@ describe('planned vs confirmed', () => {
 });
 
 describe('period', () => {
-  const p = (o: Partial<Period>): Period => ({ kind: '4s', day: '', from: '', to: '', ...o });
+  const p = (o: Partial<Period>): Period => ({ by: 'ciclo', weeks: [], dates: '7d', cal: null, ...o });
   const c = { start: '2030-01-07', weeks: 4 };
-  const t = '2030-01-16'; // Wednesday of week 2
-  it('4 weeks, the cycle, a week, a day or a range; never today or later', () => {
-    expect(periodRange(p({}), c, t)).toEqual({ from: '2029-12-19', to: '2030-01-15' });
-    expect(periodRange(p({ kind: 'ciclo' }), c, t)).toEqual({ from: '2030-01-07', to: '2030-01-15' });
-    expect(periodRange(p({ kind: 'ciclo' }), c, '2030-03-01')).toEqual({ from: '2030-01-07', to: '2030-02-03' });
-    expect(periodRange(p({ kind: '1' }), c, t)).toEqual({ from: '2030-01-07', to: '2030-01-13' });
-    expect(periodRange(p({ kind: '2' }), c, t)).toEqual({ from: '2030-01-14', to: '2030-01-15' });
-    expect(periodRange(p({ kind: 'dia', day: '2030-01-08' }), null, t)).toEqual({ from: '2030-01-08', to: '2030-01-08' });
-    expect(periodRange(p({ kind: 'rango', from: '2030-01-08', to: '2030-01-20' }), c, t)).toEqual({ from: '2030-01-08', to: '2030-01-15' });
-    expect(startedWeeks(c, t)).toEqual([1, 2]);
-    expect(startedWeeks(c, '2030-01-14')).toEqual([1]); // its first day has no data yet
+  const t = '2030-01-23'; // Wednesday of week 3
+  it('the cycle or some of its weeks; weeks in a row are one stretch; never today or later', () => {
+    expect(periodRanges(p({}), c, t)).toEqual([{ from: '2030-01-07', to: '2030-01-22' }]);
+    expect(periodRanges(p({}), c, '2030-03-01')).toEqual([{ from: '2030-01-07', to: '2030-02-03' }]);
+    expect(periodRanges(p({ weeks: [2] }), c, t)).toEqual([{ from: '2030-01-14', to: '2030-01-20' }]);
+    expect(periodRanges(p({ weeks: [2, 1] }), c, t)).toEqual([{ from: '2030-01-07', to: '2030-01-20' }]);
+    expect(periodRanges(p({ weeks: [1, 3] }), c, t)).toEqual([{ from: '2030-01-07', to: '2030-01-13' }, { from: '2030-01-21', to: '2030-01-22' }]);
+    expect(periodRanges(p({ weeks: [4] }), c, t)).toEqual([]);
+    expect(periodRanges(p({}), null, t)).toEqual([]);
   });
-  it('says what is wrong with the dates', () => {
-    for (const x of [{ kind: 'dia' }, { kind: 'rango', from: '2030-01-08' }, { kind: 'rango', from: '2030-01-09', to: '2030-01-08' }, { kind: 'rango', from: '2029-09-01', to: '2030-01-08' }]) expect(periodRange(p(x), c, t)).toHaveProperty('error');
+  it('yesterday, 7 days or the calendar', () => {
+    expect(periodRanges(p({ by: 'fecha', dates: 'ayer' }), c, t)).toEqual([{ from: '2030-01-22', to: '2030-01-22' }]);
+    expect(periodRanges(p({ by: 'fecha' }), null, t)).toEqual([{ from: '2030-01-16', to: '2030-01-22' }]);
+    expect(periodRanges(p({ by: 'fecha', dates: 'cal', cal: { from: '2029-12-01', to: '2029-12-05' } }), c, t)).toEqual([{ from: '2029-12-01', to: '2029-12-05' }]);
+    expect(periodRanges(p({ by: 'fecha', dates: 'cal' }), c, t)).toEqual([]);
+  });
+  it('taps: weeks turn on and off, two days in any order', () => {
+    expect(toggleWeek([], 2, 3)).toEqual([2]);
+    expect(toggleWeek([2], 1, 3)).toEqual([1, 2]);
+    expect(toggleWeek([1, 2], 3, 3)).toEqual([]); // all = the whole cycle
+    expect(toggleWeek([2], 2, 3)).toEqual([]);
+    expect(toggleWeek([], 1, 1)).toEqual([1]);
+    expect(tappedRange('2030-01-09', '2030-01-08')).toEqual({ from: '2030-01-08', to: '2030-01-09' });
+    expect(tappedRange('2030-01-09', '2030-01-09')).toEqual({ from: '2030-01-09', to: '2030-01-09' });
+    expect(tappedRange('2029-09-01', '2030-01-09')).toBeNull();
+  });
+  it('the calendar has whole weeks from Monday', () => {
+    const g = monthGrid('2030-01-22');
+    expect([g[0], g[g.length - 1], g.length]).toEqual(['2029-12-31', '2030-02-03', 35]);
+    expect(monthGrid('2029-12-15').slice(-1)).toEqual(['2030-01-06']);
   });
 });
 
@@ -93,6 +109,11 @@ describe('deltas', () => {
     expect(deltaLines(d, 'qty').map((l) => [l.pz, l.kg])).toEqual([[65, 0.05], [-5, -30], [70, 30.05], [60, -29.95]]);
     expect(deltaLines(d, 'qty')[1]!.share).toBeCloseTo(-35 / 200);
     expect(deltaLines({ groups: [g({ n: 3 })], rows: [] }, 'money')[2]).toMatchObject({ share: null, money: 0 });
+  });
+  it('puts separate weeks together', () => {
+    const w = (day: string) => ({ ...d, days: 1, first: day, names: { [day]: 'x' }, fixed: [] });
+    const m = mergeDeltas([w('2030-01-08'), w('2030-01-22')]);
+    expect([m.days, m.first, countDeltas(m).n, Object.keys(m.names).length]).toEqual([2, '2030-01-08', 200, 2]);
   });
   it('counts differences, without weighing noise', () => expect(countDeltas(d)).toEqual({ n: 100, diff: 5, noPrice: 1 }));
   it('the top of each line, in the chosen unit', () => {

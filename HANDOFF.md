@@ -25,8 +25,9 @@ The screens need his push.
   his boss's formula (tab "Desempeño auxiliares"). Live (2026-12-21, with Jose's yes): migration 0020, `ic-daily`, and the 8 loaded files sent again.
   Missing: the prices (below) and the push of the screens.
   - The screen: Dinero / Piezas switch (without prices only Piezas; a kilo counts as a piece in its %), and every line opens its 5 largest differences (day, person, note).
-  - Period on top of Desempeño (`src/lib/desempeno/period.ts`): 4 weeks, the cycle, a week of the plan, a day, a range (10 weeks at most). It applies to every card, except
-    that with "4 weeks" the racks card stays on the whole plan so far.
+  - Period on top of Desempeño (`src/pages/desempenoPeriodo.ts`, rules in `src/lib/desempeno/period.ts`), as Jose asked: "Por ciclo" (all of it, to start, or one or more
+    weeks) or "Por fecha" (Ayer, 7 días, or a calendar with two taps; 10 weeks at most). It applies to every card. Weeks not in a row are asked to the database one by one,
+    so an error and its correction in separate stretches aren't paired.
   - % = |delta $| / $ expected; expected = (counted − delta) × price, never under 0. delta = Retool's + Merma (MNA). price = Source Price **Sin IVA**.
     Checked with the 7 files of Dec 18 against his Sheet: Avícola 4.86% both; the others within 0.5 points, Guadalupe 1.0 (same deltas, newer prices in his).
     He prices every hub with one list; we use each hub's city (626 products differ).

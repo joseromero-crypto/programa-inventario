@@ -1,18 +1,19 @@
 // Administración › Desempeño (app spec, section 6, screen 4): what each person confirms per day against their
 // capacity, planned vs confirmed racks of the active plan, and what the confirmations found, for the period chosen
-// on top (last 4 weeks to start). Only Retool's data counts.
+// on top (desempenoPeriodo.ts; the whole cycle to start). Only Retool's data counts.
 // A draft is never used to judge anyone.
-import { fetchRecent, type Recent } from '../lib/desempeno/data';
-import { countDeltas, deltaLines, fetchDeltas, splitDeltas, topDeltas, type DeltaFixed, type DeltaHalf, type DeltaLine, type DeltaMode, type DeltaPart, type DeltaRow, type Deltas } from '../lib/desempeno/deltas';
-import { periodRange, startedWeeks, weekRange, type Cycle, type Period } from '../lib/desempeno/period';
+import { fetchRangeDeltas, fetchRecent, type Recent } from '../lib/desempeno/data';
+import { countDeltas, deltaLines, splitDeltas, topDeltas, type DeltaFixed, type DeltaHalf, type DeltaLine, type DeltaMode, type DeltaPart, type DeltaRow, type Deltas } from '../lib/desempeno/deltas';
+import { periodRanges, type Cycle, type Period, type Range } from '../lib/desempeno/period';
 import { perWorkedDay, planStats, type DayCount, type PlanStats } from '../lib/desempeno/stats';
 import { fetchHubConfig, type RoleRow } from '../lib/plan/inputs';
 import { fetchActivePlanHead, fetchPlan } from '../lib/plan/store';
 import { loadTracking, type Tracking } from '../lib/seguimiento/data';
 import { syncServerNow } from '../lib/sources/clock';
-import { addDays, formatDay, formatShortDay, isoWeekday, workdaysBetween } from '../lib/time';
+import { formatDay, formatShortDay, isoWeekday, workdaysBetween } from '../lib/time';
 import type { HubRef } from '../router';
 import { errorBox, esc, fmtInt, fmtPct } from '../ui';
+import { mountPeriod } from './desempenoPeriodo';
 import { fetchPlanHubs, hubOptions } from './hubSwitch';
 
 const STALE_WORKDAYS = 2;
@@ -58,30 +59,26 @@ async function renderHub(box: HTMLElement, hub: HubRef): Promise<void> {
     if (!box.isConnected) return;
 
     const cycle: Cycle | null = head ? { start: head.cycle_start, weeks: head.cycle_weeks } : null;
-    const yesterday = addDays(today, -1);
-    const last = tracking && !(tracking instanceof Error) && tracking.dataThrough && tracking.dataThrough < today ? tracking.dataThrough : yesterday;
-    const period: Period = { kind: '4s', day: last, from: addDays(last, -6), to: last };
+    const period: Period = { by: cycle && cycle.start < today ? 'ciclo' : 'fecha', weeks: [], dates: '7d', cal: null };
     const view = { mode: 'money' as DeltaMode }; // stays while the period changes
-    box.innerHTML = `<div class="ic-des-period" data-period></div><div class="ic-stack" data-cards></div>`;
-    const controls = box.querySelector<HTMLElement>('[data-period]')!;
+    box.innerHTML = '<div class="ic-period" data-period></div><div class="ic-stack" data-cards></div>';
 
     const load = async () => {
       const cards = document.createElement('div'); // a new one per period: a slow answer for the previous one is dropped
       cards.className = 'ic-stack';
       cards.innerHTML = SKELETON;
       box.querySelector('[data-cards]')!.replaceChildren(cards);
-      const range = periodRange(period, cycle, today);
-      if ('error' in range) return void (cards.innerHTML = `<div class="c-empty">${esc(range.error)}</div>`);
+      const asked = periodRanges(period, cycle, today);
+      if (!asked.length) return void (cards.innerHTML = '<div class="c-empty">Elige los días en el calendario.</div>');
       try {
-        const recent = await fetchRecent(hub.hub_slug, roles.map((r) => r.role_key), cfg.workdays, today, range);
+        const recent = await fetchRecent(hub.hub_slug, roles.map((r) => r.role_key), cfg.workdays, today, asked);
         // Its own answer: without it, the rest of the screen still shows.
-        const deltas = recent.window ? await fetchDeltas(hub.hub_slug, recent.window.from, recent.window.to).catch((e: Error) => e) : null;
+        const deltas = recent.ranges.length ? await fetchRangeDeltas(hub.hub_slug, recent.ranges).catch((e: Error) => e) : null;
         if (!cards.isConnected) return;
-        // The plan's racks are of the whole plan so far with the default period, or of the days chosen.
-        const visits = tracking && !(tracking instanceof Error) ? tracking.visits.filter((v) => period.kind === '4s' || (v.slot.day >= range.from && v.slot.day <= range.to)) : [];
+        const visits = tracking && !(tracking instanceof Error) ? tracking.visits.filter((v) => asked.some((x) => v.slot.day >= x.from && v.slot.day <= x.to)) : [];
         const stats = tracking && !(tracking instanceof Error) ? planStats(visits, today, tracking.dataThrough) : null;
         cards.innerHTML = `
-          ${dataNote(recent, today, range)}
+          ${dataNote(recent, today, asked)}
           ${planCard(hub, tracking, stats?.total ?? null)}
           <div data-deltas></div>
           ${deskCard(recent, all)}
@@ -93,41 +90,19 @@ async function renderHub(box: HTMLElement, hub: HubRef): Promise<void> {
       }
     };
 
-    const drawPeriod = () => {
-      const date = (key: 'day' | 'from' | 'to', label: string) => `<label class="c-field"><span class="c-label">${label}</span><input class="c-input c-input--sm" type="date" data-date="${key}" value="${period[key]}" max="${yesterday}"></label>`;
-      const opt = (v: string, text: string) => `<option value="${v}"${v === period.kind ? ' selected' : ''}>${esc(text)}</option>`;
-      controls.innerHTML = `
-        <label class="c-field"><span class="c-label">Periodo</span><select class="c-select c-select--sm">
-          ${opt('4s', 'Últimas 4 semanas')}
-          ${cycle && cycle.start < today ? opt('ciclo', 'Todo el ciclo') + startedWeeks(cycle, today).map((w) => {
-            const { from, to } = weekRange(cycle, w);
-            return opt(String(w), `Semana ${w}: ${formatShortDay(from)} a ${formatShortDay(to)}`);
-          }).join('') : ''}
-          ${opt('dia', 'Un día')}${opt('rango', 'Un rango de fechas')}
-        </select></label>
-        ${period.kind === 'dia' ? date('day', 'Día') : period.kind === 'rango' ? date('from', 'Desde') + date('to', 'Hasta') : ''}`;
-      controls.querySelector('select')!.addEventListener('change', (e) => {
-        period.kind = (e.target as HTMLSelectElement).value;
-        drawPeriod();
-        void load();
-      });
-      controls.querySelectorAll<HTMLInputElement>('[data-date]').forEach((el) => el.addEventListener('change', () => {
-        period[el.dataset.date as 'day' | 'from' | 'to'] = el.value;
-        void load();
-      }));
-    };
-    drawPeriod();
+    mountPeriod(box.querySelector('[data-period]')!, period, cycle, today, () => void load());
     await load();
   } catch (e) {
     if (box.isConnected) box.innerHTML = errorBox('No se pudo cargar el desempeño', (e as Error).message);
   }
 }
 
-function dataNote(r: Recent, today: string, range: { from: string; to: string }): string {
+function dataNote(r: Recent, today: string, asked: Range[]): string {
   if (!r.through) return '<div class="c-empty">Todavía no hay confirmaciones de este hub.</div>';
-  if (!r.window) return `<div class="c-empty">No hay datos en este periodo. El último día con datos es el ${esc(formatDay(r.through))}.</div>`;
+  const text = (list: Range[]) => list.map((x) => (x.from === x.to ? formatDay(x.from) : `${formatDay(x.from)} a ${formatDay(x.to)}`)).join(', ');
+  if (!r.ranges.length) return `<div class="c-empty">Sin datos del ${esc(text(asked))}. El último día con datos es el ${esc(formatDay(r.through))}.</div>`;
   const stale = workdaysBetween(r.through, today) > STALE_WORKDAYS;
-  return `<div class="c-between"><span class="c-help">${range.from === range.to ? esc(formatDay(range.from)) : `${esc(formatDay(r.window.from))} a ${esc(formatDay(r.window.to))}`}. Datos hasta el ${esc(formatDay(r.through))}</span>${stale ? '<span class="c-tag c-tag--ink">Desactualizado</span>' : ''}</div>`;
+  return `<div class="c-between"><span class="c-help">Datos del ${esc(text(r.ranges))}</span>${stale ? '<span class="c-tag c-tag--ink">Desactualizado</span>' : ''}</div>`;
 }
 
 // ───────────── planned vs confirmed ─────────────
@@ -234,7 +209,7 @@ function deltasCard(d: Deltas | Error | null, roles: RoleRow[], wanted: DeltaMod
 
 /** Who confirmed lists on a computer instead of product by product with Registro móvil. */
 function deskCard(r: Recent, roles: RoleRow[]): string {
-  if (!r.window) return '';
+  if (!r.ranges.length) return '';
   const name = (i: number) => personName(roles, ...(r.who[i] ?? ['', null] as [string, null]));
   const zeros = (n: number) => (n ? `, ${fmtInt(n)} en 0` : '');
   const people = r.desk.map((p) => `

@@ -335,9 +335,27 @@ button.ic-unit:hover{background:var(--c-surface-hover);border-color:var(--c-line
 /* Administración's six tabs don't fit in one line on a phone */
 @media (max-width:640px){.ic-seg-wrap{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border-radius:var(--r-lg,20px)}.ic-seg-wrap>button{white-space:normal;line-height:1.2}}
 
-/* Desempeño: period and Deltas */
-.ic-des-period{display:flex;flex-wrap:wrap;gap:var(--s-3)}
-.ic-des-period .c-field{flex:1 1 150px;max-width:320px;min-width:0}
+/* Desempeño: period */
+.ic-period{display:flex;flex-direction:column;gap:var(--s-3);max-width:640px}
+.ic-opts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--s-2)}
+.ic-opts [data-act="all"]{grid-column:1/-1}
+@media (min-width:600px){.ic-opts{grid-template-columns:repeat(4,minmax(0,1fr))}}
+.ic-opts.is-dates{grid-template-columns:repeat(3,minmax(0,1fr))}
+.ic-opt{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:56px;padding:6px 4px;border:1.5px solid var(--c-line);border-radius:var(--r-lg);background:var(--c-white);color:var(--c-ink);font-size:14px;white-space:nowrap;cursor:pointer}
+.ic-opt span{font-size:12px;font-weight:500;color:var(--c-muted)}
+.ic-opt.is-active{background:var(--c-ink);border-color:var(--c-ink);color:var(--c-white)}
+.ic-opt.is-active span{color:inherit}
+.ic-opt:disabled{opacity:.4;cursor:default}
+.ic-cal{padding:var(--s-3);border:1.5px solid var(--c-line);border-radius:var(--r-lg);max-width:360px}
+.ic-cal-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));row-gap:2px;margin:var(--s-2) 0;text-align:center}
+.ic-cal-head{font-size:12px;font-weight:600;color:var(--c-muted);padding:6px 0}
+.ic-cal-day,.ic-cal-nav{height:40px;border:none;background:transparent;color:var(--c-ink);font-size:14px;font-weight:600;cursor:pointer;border-radius:var(--r-pill)}
+.ic-cal-nav{width:40px;font-size:20px}
+.ic-cal-day:disabled,.ic-cal-nav:disabled{opacity:.3;cursor:default}
+.ic-cal-day.is-in{background:var(--c-surface);border-radius:0}
+.ic-cal-day.is-edge{background:var(--c-ink);color:var(--c-white)}
+
+/* Desempeño: Deltas */
 .ic-dline{border-top:1px solid var(--c-line)}
 .ic-dline:first-child{border-top:none}
 .ic-dline>summary{display:grid;grid-template-columns:minmax(0,1fr) 64px 92px;gap:var(--s-2);align-items:center;min-height:44px;cursor:pointer;font-size:14px;font-weight:600;list-style:none}

@@ -19,6 +19,18 @@ export async function fetchDeltas(hub: string, from: string, to: string): Promis
   return data as Deltas;
 }
 
+/** Weeks that aren't in a row come one by one. */
+export function mergeDeltas(list: Deltas[]): Deltas {
+  return {
+    days: list.reduce((n, d) => n + d.days, 0),
+    first: list.map((d) => d.first).filter((d) => d !== null).sort()[0] ?? null,
+    groups: list.flatMap((d) => d.groups),
+    rows: list.flatMap((d) => d.rows),
+    names: Object.assign({}, ...list.map((d) => d.names)) as Record<string, string>,
+    fixed: list.flatMap((d) => d.fixed),
+  };
+}
+
 export type DeltaPart = Pick<Deltas, 'groups' | 'rows'>;
 
 const person = (role: string, name: string | null) => `${role}|${name ?? ''}`;
