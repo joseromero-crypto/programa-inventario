@@ -45,7 +45,7 @@ const cap1 = (s: string) => s.replace(/^./, (x) => x.toUpperCase());
 export async function renderConfiguracion(root: HTMLElement, hub: HubRef, admin = false): Promise<void> {
   root.innerHTML = `
     <main class="c-page c-page--wide">
-      ${header({ title: 'Configuración', sub: admin ? undefined : hub.display_name, back: admin ? ADMIN_TITLE : hub.display_name })}
+      ${header({ title: 'Configuración', sub: admin ? undefined : hub.display_name, back: admin ? ADMIN_TITLE : 'Coordinador' })}
       ${admin ? '<div data-switch></div>' : ''}
       <div class="ic-stack" id="config"><div class="c-skeleton" style="height:320px"></div><div class="c-skeleton" style="height:320px"></div></div>
     </main>`;

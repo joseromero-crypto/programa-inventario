@@ -1,18 +1,19 @@
-// Administración › Desempeño (app spec, section 6, screen 4): what each person confirms per day against their
-// capacity, planned vs confirmed racks of the active plan, and what the confirmations found, for the period chosen
-// on top (desempenoPeriodo.ts; the whole cycle to start). Only Retool's data counts.
-// A draft is never used to judge anyone.
+// Administración › Desempeño (app spec, section 6, screen 4), for the period chosen on top (desempenoPeriodo.ts; the whole
+// cycle to start): first what each person confirmed and how much of it was their task, then what it found (deltas), and
+// who confirmed on a computer. Each person opens into their days against their capacity. Only Retool's data counts.
+// A draft is never used to judge anyone. The quick look without a period is Cumplimiento.
 import { fetchRangeDeltas, fetchRecent, type Recent } from '../lib/desempeno/data';
 import type { DeltaMode } from '../lib/desempeno/deltas';
 import { periodRanges, type Cycle, type Period, type Range } from '../lib/desempeno/period';
-import { perWorkedDay, planStats, type DayCount, type PlanStats } from '../lib/desempeno/stats';
+import { perWorkedDay, type DayCount } from '../lib/desempeno/stats';
+import { addSums, completionOf, sumOf, verdictOf, type Completion, type Sum } from '../lib/cumplimiento/stats';
 import { fetchHubConfig, type RoleRow } from '../lib/plan/inputs';
 import { fetchActivePlanHead, fetchPlan } from '../lib/plan/store';
-import { loadTracking, type Tracking } from '../lib/seguimiento/data';
+import { loadTracking } from '../lib/seguimiento/data';
 import { syncServerNow } from '../lib/sources/clock';
 import { formatDay, formatShortDay, isoWeekday, workdaysBetween } from '../lib/time';
 import type { HubRef } from '../router';
-import { errorBox, esc, fmtInt, fmtPct } from '../ui';
+import { errorBox, esc, fmtInt } from '../ui';
 import { renderCompare } from './desempenoComparar';
 import { personName, showDeltas } from './desempenoDeltas';
 import { mountPeriod } from './desempenoPeriodo';
@@ -87,15 +88,12 @@ async function renderHub(box: HTMLElement, hub: HubRef): Promise<void> {
         // Its own answer: without it, the rest of the screen still shows.
         const deltas = recent.ranges.length ? await fetchRangeDeltas(hub.hub_slug, recent.ranges).catch((e: Error) => e) : null;
         if (!cards.isConnected) return;
-        const visits = tracking && !(tracking instanceof Error) ? tracking.visits.filter((v) => asked.some((x) => v.slot.day >= x.from && v.slot.day <= x.to)) : [];
-        const stats = tracking && !(tracking instanceof Error) ? planStats(visits, today, tracking.dataThrough) : null;
+        const done = tracking === null || tracking instanceof Error ? tracking : completionOf(tracking);
         cards.innerHTML = `
           ${dataNote(recent, today, asked)}
-          ${planCard(hub, tracking, stats?.total ?? null)}
+          ${taskCard(hub, roles, recent, done, asked)}
           <div data-deltas></div>
-          ${deskCard(recent, all)}
-          <div class="ic-cards">${roles.map((r) => personCard(r, recent, stats ? stats.byRole.get(r.role_key) ?? null : null)).join('') || '<div class="c-empty">Este hub no tiene personas activas.</div>'}</div>
-          <p class="c-help">Por día es la mediana: la mitad de los días confirmó más y la mitad menos. Cuenta los productos distintos que cada cuenta confirmó en Retool, también los confirmados en cero. Un día trabajado es un día con al menos una confirmación.</p>`;
+          ${deskCard(recent, all)}`;
         showDeltas(cards.querySelector<HTMLElement>('[data-deltas]')!, deltas, all, view);
       } catch (e) {
         if (cards.isConnected) cards.innerHTML = errorBox('No se pudo cargar el desempeño', (e as Error).message);
@@ -117,27 +115,45 @@ function dataNote(r: Recent, today: string, asked: Range[]): string {
   return `<div class="c-between"><span class="c-help">Datos del ${esc(text(r.ranges))}</span>${stale ? '<span class="c-tag c-tag--ink">Desactualizado</span>' : ''}</div>`;
 }
 
-// ───────────── planned vs confirmed ─────────────
+// ───────────── what each person confirmed ─────────────
 
-const share = (s: PlanStats) => (s.racks ? (s.racks - s.pending) / s.racks : 0);
+const pct = (s: Sum) => (s.assigned > 0 ? `${Math.round((s.done / s.assigned) * 100)} %` : '');
+const taskCells = (s: Sum | null) => (s && s.assigned > 0 ? `<span class="c-num">${pct(s)}<span class="ic-when">${fmtInt(s.done)} de ${fmtInt(s.assigned)}</span></span>` : '<span class="ic-muted">—</span>');
 
-function planCard(hub: HubRef, t: Tracking | Error | null, s: PlanStats | null): string {
-  if (t === null) return `<div class="c-empty">${esc(hub.display_name)} no tiene un plan activo, así que no hay estantes planeados para comparar. Abajo está lo confirmado por día.</div>`;
-  if (t instanceof Error) return errorBox('No se pudo comparar con el plan', t.message);
-  if (!s || s.racks === 0) return '<div class="c-empty">El plan activo no tiene días con datos para comparar en este periodo.</div>';
+/** One line per person: their task (products of their racks they confirmed) and everything they confirmed. */
+function taskCard(hub: HubRef, roles: RoleRow[], recent: Recent, c: Completion | Error | null, asked: Range[]): string {
+  const total = (list: DayCount[]) => list.reduce((n, d) => n + d.n, 0);
+  const taskOf = (role: string): Sum | null => {
+    const p = c && !(c instanceof Error) ? c.people.find((x) => x.role === role) : undefined;
+    return p ? addSums(asked.map((r) => sumOf(p.days, r))) : null;
+  };
+  const rows = roles.map((r) => ({ r, days: recent.days.get(r.role_key) ?? [], task: taskOf(r.role_key) }));
+  const hubTask = addSums(rows.flatMap((x) => x.task ?? []));
+  const goal = c && !(c instanceof Error) ? c.goal : 0;
+  const people = rows.map(({ r, days, task }) => {
+    const usual = perWorkedDay(days);
+    return `
+      <details class="ic-dline is-group">
+        <summary><span>${esc(r.label)}${task && verdictOf(task, goal) === 'short' ? `<span class="ic-when">Le faltaron ${fmtInt(task.assigned - task.done)}</span>` : ''}</span>${taskCells(task)}<b class="c-num">${fmtInt(total(days))}</b></summary>
+        <dl class="ic-kv">
+          <dt>Confirma por día</dt><dd class="c-num">${usual ? `${fmtInt(usual.perDay)} <span class="ic-when">en ${fmtInt(usual.worked)} ${usual.worked === 1 ? 'día trabajado' : 'días trabajados'}</span>` : 'Sin datos'}</dd>
+          <dt>Capacidad por día</dt><dd class="c-num">${esc(capacityText(r))}</dd>
+        </dl>
+        ${usual ? chart(r, days) : ''}
+      </details>`;
+  }).join('');
   return `
-    <section class="c-highlight" aria-label="Plan activo del hub">
-      <span class="c-label ic-on-teal">Estantes confirmados del plan activo</span>
-      <b class="ic-cov c-num">${fmtPct(share(s))}</b>
-      <span class="ic-small c-num">${fmtInt(s.racks - s.pending)} de ${fmtInt(s.racks)} planeados en los días con datos.</span>
-      ${cells(s, '')}
-      <span class="ic-small">Un estante cuenta como confirmado con al menos ${Math.round(Number(t.thresholds.done_ratio) * 100)}% de sus productos con stock. Tarde = hasta ${t.thresholds.late_window_days} días hábiles después.</span>
+    <section class="c-card ic-card">
+      <h2 class="ic-subhead ic-mt0">Productos confirmados</h2>
+      ${c === null ? `<p class="c-help">${esc(hub.display_name)} no tiene un plan activo, así que no hay tarea con qué comparar.</p>` : c instanceof Error ? errorBox('No se pudo comparar con el plan', c.message) : ''}
+      <div class="ic-task">
+        <div class="ic-crow ic-crow-head"><span></span><span>Su tarea</span><span>En total</span></div>
+        ${people || '<p class="c-help">Este hub no tiene personas activas.</p>'}
+        <div class="ic-crow"><b>Total del equipo</b>${taskCells(hubTask)}<b class="c-num">${fmtInt(rows.reduce((n, x) => n + total(x.days), 0))}</b></div>
+      </div>
+      <p class="c-help">Su tarea: los productos con stock de los estantes que le tocaban. Toca a una persona para ver sus días.</p>
     </section>`;
 }
-
-const cells = (s: PlanStats, cls: string) => `
-  <div class="c-cells ic-sum-cells">${([['A tiempo', s.onTime], ['Tarde', s.late], ['Otro rol', s.other], ['Faltan', s.pending]] as const)
-    .map(([k, n]) => `<div class="c-cell${cls}"><span>${k}</span><b class="c-num">${fmtInt(n)}</b></div>`).join('')}</div>`;
 
 // ───────────── Registro de inventario ─────────────
 
@@ -151,15 +167,16 @@ function deskCard(r: Recent, roles: RoleRow[]): string {
       <summary><span>${esc(name(p.who))}<span class="ic-when">${fmtInt(p.days.length)} ${p.days.length === 1 ? 'día' : 'días'}${zeros(p.zeros)}</span></span><span class="c-num ic-nowrap">${fmtInt(p.n)} <span class="ic-muted">de ${fmtInt(p.total)}</span></span></summary>
       <ul class="ic-prods">${p.days.map((d) => `<li><span>${esc(formatDay(d.day))}<span class="ic-when">${esc(d.from === d.to ? d.from : `${d.from} a ${d.to}`)}</span></span><span class="c-num ic-nowrap">${fmtInt(d.n)}${zeros(d.zeros)}</span></li>`).join('')}</ul>
     </details>`).join('');
+  if (!people) return '';
   return `
-    <section class="c-card ic-card">
-      <h2 class="ic-subhead ic-mt0">Confirmado en Registro de inventario</h2>
-      <p class="c-help">Confirmaciones guardadas en lista, varias en el mismo segundo: se hicieron en la computadora y no con Registro móvil frente al estante. Las que no son 0 sí cuentan en el avance.</p>
-      ${people ? `<div>${people}</div>` : '<p class="c-help">Nadie: todo se confirmó producto por producto.</p>'}
-    </section>`;
+    <details class="c-card ic-card ic-fold">
+      <summary><b>Confirmado en Registro de inventario</b><span class="c-tag c-num">${fmtInt(r.desk.length)} ${r.desk.length === 1 ? 'persona' : 'personas'}</span></summary>
+      <p class="c-help">Guardaron varias confirmaciones en el mismo segundo: fue en la computadora y no con Registro móvil frente al estante.</p>
+      <div>${people}</div>
+    </details>`;
 }
 
-// ───────────── one person ─────────────
+// ───────────── one person's days ─────────────
 
 function capacityText(r: RoleRow): string {
   const caps = r.capacity_by_day.filter((n) => n > 0);
@@ -167,27 +184,6 @@ function capacityText(r: RoleRow): string {
   const lo = Math.round(Math.min(...caps));
   const hi = Math.round(Math.max(...caps));
   return lo === hi ? fmtInt(lo) : `${fmtInt(lo)} a ${fmtInt(hi)}`;
-}
-
-function personCard(r: RoleRow, recent: Recent, plan: PlanStats | null): string {
-  const days = recent.days.get(r.role_key) ?? [];
-  const usual = perWorkedDay(days);
-  return `
-    <article class="c-card ic-card">
-      <h2 class="c-h2">${esc(r.label)}</h2>
-      <dl class="ic-kv">
-        <dt>Confirma por día</dt><dd class="c-num">${usual ? `${fmtInt(usual.perDay)} <span class="ic-when">en ${fmtInt(usual.worked)} ${usual.worked === 1 ? 'día trabajado' : 'días trabajados'}</span>` : 'Sin datos'}</dd>
-        <dt>Capacidad por día</dt><dd class="c-num">${esc(capacityText(r))}</dd>
-      </dl>
-      ${usual ? chart(r, days) : '<p class="c-help">Sin confirmaciones en este periodo.</p>'}
-      ${plan ? `
-        <h3 class="ic-subhead">Plan activo</h3>
-        <dl class="ic-kv">
-          <dt>Estantes confirmados</dt><dd class="c-num">${fmtInt(plan.racks - plan.pending)} de ${fmtInt(plan.racks)}</dd>
-          <dt>Productos que confirmó</dt><dd class="c-num">${fmtInt(plan.confirmed)} de ${fmtInt(plan.products)}</dd>
-        </dl>
-        ${cells(plan, ' c-cell--white')}` : ''}
-    </article>`;
 }
 
 /** One bar per day; the line on each column is that weekday's capacity. Same scale for both. */

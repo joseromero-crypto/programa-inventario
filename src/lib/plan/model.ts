@@ -171,23 +171,3 @@ export function dayStats(slots: Pick<ViewSlot, 'day' | 'units'>[]): DayStats | n
 
 /** "congeladores grupo A" on odd global weeks, B on even (same rule as the generator). */
 export const freezerGroup = (globalWeek: number): 'A' | 'B' => (globalWeek % 2 === 1 ? 'A' : 'B');
-
-/** Route tags for a location, in Spanish. */
-export function unitTags(u: Pick<ViewUnit, 'layer' | 'unitKind' | 'looseCount' | 'moved'>, globalWeek: number): string[] {
-  const tags: string[] = [];
-  switch (u.layer) {
-    case 'priority': tags.push('prioridad semanal'); break;
-    case 'cold_room': break; // the location kind already says it
-    case 'tier0': tags.push('tier 0'); break;
-    case 'freezer': tags.push(`congeladores grupo ${freezerGroup(globalWeek)}`); break;
-    case 'tier_weekly': tags.push('tiers semanales'); break;
-    case 'unidentified': tags.push('bloque extra: ubicaciones sin identificar'); break;
-    case 'rotation': tags.push('rotación mensual'); break;
-  }
-  if (u.unitKind === 'cold_room') tags.push('cuarto frío');
-  if (u.unitKind === 'aisle_only') tags.push('pasillo sin estante');
-  const loose = Math.round(u.looseCount);
-  if (loose > 0) tags.push(`incluye ~${loose} sin estante`);
-  if (u.moved) tags.push('movida por coordinador');
-  return tags;
-}

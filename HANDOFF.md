@@ -8,6 +8,27 @@ The sorting isn't final. Build the skeleton: the app must work from whatever dat
 coverage table and suggested move in these notes and in the spec is provisional: don't design for it, report it or ask Jose to act on it.
 He will say when the data is correct; drafts are generated then.
 
+## 2026-12-22 — Cumplimiento, Mi día for the team, everything else behind Coordinador
+Only screens; no migration or deploy. **Left for Jose:** create each hub's PIN (none has one: Administración › Ajustes › Hubs › Configuración), then push.
+Without its PIN a coordinator can't open Plan, Seguimiento or the Guía; the admin PIN opens any hub.
+- **Asked by Jose:** less noise; completion counted in products, per person, by day, week and cycle, before deltas; auxiliars only see Mi día.
+- **Cumplimiento** (`src/pages/cumplimiento.ts`, rules in `src/lib/cumplimiento/stats.ts`): Administración opens on it with every hub, and it is the top of
+  Coordinador. No filters. Three columns: the last day with data that had racks, its week, the cycle. Big number = different products confirmed (zeros
+  included); below it, "77 de 80" = of the products assigned, how many that person confirmed. "Cumplió" = 80% (`done_ratio`). A person opens into their
+  days, and a day into the racks left short. One line of deltas, absolute, in money. On a phone each hub is folded to its totals and who fell short.
+  - Assigned = `positiveEst` of their racks; done = `byRole` up to the late window. Same rule as `planStats`, checked equal for the 7 hubs; confirmed per day equals `ic_coverage`.
+  - Weeks and the cycle add up their days. Only days with data count; the bloque extra doesn't.
+  - Yesterday shows after the 7:30 task. The same day shows only if its file is loaded that evening (Archivos).
+- **A hub opens on Mi día**: person, today, no other filter (`hubHome.ts` is gone). Pendientes, "¿Nada que hacer?" and the flagged products are folded. Rack tags
+  are gone. The products shown per rack are the expected with stock, the same count Cumplimiento uses. A phone left open overnight starts over on the new day.
+- **Coordinador** (`src/pages/coordinador.ts`, `src/lib/coordinadorSession.ts`): one PIN for all of it, in memory, locked on going back to Mi día. It also opens the
+  drafts, so Plan's "Ver borrador guardado" is gone; Plan starts on the active plan. Changes still ask for the PIN each time. It hides screens, not the tables.
+- **Trimmed:** Seguimiento is only "Por estante" ("Por día" and "Pendientes" are in Cumplimiento, per person). Plan shows the week first and the rest under "Carga y
+  detalles del plan". Desempeño starts with products confirmed per person; its racks on time / late / other role are only in Comparar hubs. Administración has four tabs;
+  Hubs, Archivos, Datos and Programas are in Ajustes.
+- Masterview, tiers and supply are kept 10 minutes in the tab: every hub's screen asked for the same list.
+- Checked in the browser with real data, phone and computer width. The real PIN wasn't typed: the gate was opened from the console.
+
 ## 2026-12-22 — CH Guadalupe in the daily files
 **Live (2026-12-22, Jose's yes):** migration 0023 (its two logins) and `ic-daily`. **Left for Jose:** push (the upload card).
 - Daily files are now for every **active** hub (`active`), not only the ones in the plan (`in_plan`): `ic-daily`, `scripts/registros.mjs`, Administración › Archivos.

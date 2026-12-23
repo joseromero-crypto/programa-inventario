@@ -1,6 +1,6 @@
 // Phase 3: week labels, matching confirmations to visits, and the weekly close (pure parts).
 import { describe, expect, it } from 'vitest';
-import { cycleDays, cycleName, cycleWeekOf, dayInWeek, dayName, dayShort, dayTitle } from '../src/lib/dayLabel';
+import { cycleName, cycleWeekOf, dayInWeek, dayName, dayShort, dayTitle } from '../src/lib/dayLabel';
 import { addWorkdays, cycleCoverage, matchVisit, indexBySku, targetFor, type ConfRow, type MatchConfig, type Visit, type Who } from '../supabase/functions/_shared/seguimiento';
 import { computeClose, type CloseInput, type CloseSlot, type CurrentUnit } from '../supabase/functions/_shared/week_close';
 import { applyPayload, closeInput, parseCloseRequest, previewBody } from '../supabase/functions/_shared/close_admin';
@@ -24,13 +24,6 @@ describe('day labels', () => {
   it('have a short form for notes', () => {
     expect(dayShort('2026-11-17', cycle)).toBe('S2 martes');
     expect(dayShort('2026-11-17', cycle, 'fecha')).toBe('mar 17 nov');
-  });
-  it('offer every Monday to Friday, also for a hub that skips Mondays, plus any other planned day', () => {
-    const days = cycleDays({ cycleStart: '2026-11-09', cycleWeeks: 2 }, ['2026-11-10', '2026-11-14']);
-    expect(days).toHaveLength(11);
-    expect(days[0]).toBe('2026-11-09');
-    expect(days).toContain('2026-11-14');
-    expect(days).not.toContain('2026-11-15');
   });
   it('switch to calendar dates with one setting', () => {
     expect(dayName('2026-11-17', cycle, 'fecha')).toBe('mar 17 nov');

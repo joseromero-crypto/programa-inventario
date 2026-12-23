@@ -9,7 +9,7 @@ export const personName = (roles: RoleRow[], role: string, name: string | null) 
 
 export const LINE = { more: 'Positivos', less: 'Negativos', all: 'Absoluto', net: 'Neto' } as const;
 const CAT = { fyv: 'Frutas y verduras', carnes: 'Carnes', abarrotes: 'Abarrotes' } as const;
-const money = (n: number) => `${Math.round(n) < 0 ? '−' : ''}$${fmtInt(Math.abs(Math.round(n)))}`;
+export const money = (n: number) => `${Math.round(n) < 0 ? '−' : ''}$${fmtInt(Math.abs(Math.round(n)))}`;
 const units = (n: number, unit: string) => `${n < 0 ? '−' : ''}${Math.abs(n) < 10 && unit === 'kg' ? Math.abs(n).toFixed(1) : fmtInt(Math.abs(Math.round(n)))} ${unit}`;
 export const share1 = (n: number | null) => (n === null ? '' : `${n <= -0.0005 ? '−' : ''}${(Math.abs(n) * 100).toFixed(1)}%`);
 export const lineAmount = (l: DeltaLine, mode: DeltaMode) =>
@@ -81,7 +81,7 @@ function deltasCard(d: Deltas | Error | null, roles: RoleRow[], wanted: DeltaMod
   const fixed = (f: DeltaFixed) => `<li><span class="ic-pick-name">${esc(f.name)}${f.halves.map((h) => half(h, f.unit)).join('')}</span></li>`;
 
   return card(`
-    <p class="c-help">${fmtInt(c.n)} confirmaciones de ${fmtInt(d.days)} ${d.days === 1 ? 'día' : 'días'} con archivo diario, desde el ${esc(formatDay(d.first!))}; ${fmtInt(c.diff)} con diferencia. El % es la diferencia entre lo que el sistema esperaba${mode === 'money' ? ', en dinero' : '; un kilo cuenta como una pieza'}. La merma (MNA) no cuenta. Toca una línea para ver sus 5 productos con más diferencia. Las categorías y personas muestran el absoluto; tócalas para ver el desglose.</p>
+    <p class="c-help">${fmtInt(c.n)} confirmaciones de ${fmtInt(d.days)} ${d.days === 1 ? 'día' : 'días'} con archivo diario, desde el ${esc(formatDay(d.first!))}; ${fmtInt(c.diff)} con diferencia. La merma (MNA) no cuenta. Toca una línea para ver qué hay detrás.</p>
     ${priced ? '' : '<p class="c-help"><b>Faltan los precios de Masterview,</b> así que por ahora solo se puede ver en piezas.</p>'}
     ${priced && c.noPrice ? `<p class="c-help">${fmtInt(c.noPrice)} ${c.noPrice === 1 ? 'diferencia no tiene precio en Masterview y solo está' : 'diferencias no tienen precio en Masterview y solo están'} en piezas.</p>` : ''}
     <div>${lines(d)}</div>

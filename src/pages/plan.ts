@@ -1,6 +1,6 @@
 // Hub › Plan (spec 7.2, 5.1): generate a draft, review it week × role × day, move locations, activate.
-// Every write asks for the admin PIN once (ic-admin); the PIN is never kept. Without a PIN only the active
-// plan shows; the admin's or the hub's PIN opens its draft until leaving the hub. A draft can be seen in Mi día
+// Every write asks for the admin PIN once (ic-admin); the PIN is never kept. The coordinador's PIN, asked
+// before this screen, also opens the hub's draft; the active plan shows first. A draft can be seen in Mi día
 // and Seguimiento (draftSession), and the active plan is edited through a copy (edit.ts).
 import { generate } from '../generator';
 import type { ExceptionCode, Layer, RoleKey } from '../generator/types';
@@ -8,7 +8,7 @@ import { syncServerNow } from '../lib/sources/clock';
 import { fetchHubConfig, loadGeneratorInput, type HubConfigRow, type RoleRow } from '../lib/plan/inputs';
 import { dayStats, isSheetPlan, slotTotals, toDraftPayload, viewFromPayload, type ExceptionRow, type StoredReport, type ViewPlan, type ViewSlot, type ViewUnit } from '../lib/plan/model';
 import { editOf, planChanges, type PlanChange } from '../lib/plan/edit';
-import { activatePlan, checkHubPin, discardEdit, fetchPlan, fetchPlanHeads, moveUnit, publishEdit, saveDraft, startEdit } from '../lib/plan/store';
+import { activatePlan, discardEdit, fetchPlan, fetchPlanHeads, moveUnit, publishEdit, saveDraft, startEdit } from '../lib/plan/store';
 import { draftShown, draftsOpen, hideDraft, openDrafts, showDraft } from '../lib/draftSession';
 import { cycleName, dayInWeek, dayName, dayShort, momentName, weekdayOf } from '../lib/dayLabel';
 import type { DraftPayload } from '../../supabase/functions/_shared/plan_admin';
@@ -57,6 +57,8 @@ interface State {
   week: number;
   /** Phone: the days opened in the week breakdown. */
   openDays: Set<string>;
+  /** "Carga y detalles" is open. */
+  details: boolean;
   /** What the last action left to say. */
   notice: string;
 }
@@ -66,7 +68,7 @@ const r0 = (n: number) => fmtInt(Math.round(n));
 export async function renderPlan(root: HTMLElement, hub: HubRef): Promise<void> {
   root.innerHTML = `
     <main class="c-page c-page--wide">
-      ${header({ title: 'Plan', sub: hub.display_name, back: hub.display_name })}
+      ${header({ title: 'Plan', sub: hub.display_name, back: 'Coordinador' })}
       <div class="ic-stack" id="plan"><div class="c-skeleton" style="height:120px"></div><div class="c-skeleton" style="height:420px"></div></div>
     </main>`;
   const box = root.querySelector<HTMLElement>('#plan')!;
@@ -74,7 +76,7 @@ export async function renderPlan(root: HTMLElement, hub: HubRef): Promise<void> 
     const [today, { hub: cfg, roles }, heads] = await Promise.all([syncServerNow(), fetchHubConfig(hub.hub_slug), fetchPlanHeads(hub.hub_slug)]);
     const [draft, active] = await Promise.all([heads.draft && draftsOpen(hub.hub_slug) ? fetchPlan(heads.draft) : null, heads.active ? fetchPlan(heads.active) : null]);
     if (!box.isConnected) return;
-    const st: State = { hub, cfg, roles, today, hasDraft: heads.draft !== null, draft, active, preview: null, tab: draft ? 'draft' : active ? 'active' : null, week: 1, openDays: new Set(), notice: '' };
+    const st: State = { hub, cfg, roles, today, hasDraft: heads.draft !== null, draft, active, preview: null, tab: active ? 'active' : draft ? 'draft' : null, week: 1, openDays: new Set(), details: false, notice: '' };
     st.week = currentWeek(shown(st), today);
     paint(box, st);
   } catch (e) {
@@ -139,7 +141,6 @@ function tabsAndActions(st: State): string {
       <div class="c-between">
         ${tabs.length > 1 ? `<div class="c-seg" role="tablist">${tabs.map(([t, l]) => `<button role="tab" data-tab="${t}" class="${st.tab === t ? 'is-active' : ''}">${esc(l)}</button>`).join('')}</div>` : `<span class="c-label">${tabs[0] ? esc(tabs[0][1]) : ''}</span>`}
         <div class="c-row ic-actions">
-          ${st.hasDraft && !st.draft ? btn('unlock', 'Ver borrador guardado') : ''}
           ${onDraft && draftShown() === null ? btn('show', 'Ver borrador en pantallas') : ''}
           ${st.tab === 'active' && !editing ? btn('edit', 'Editar plan activo') : ''}
           ${onDraft && editing ? btn('discard', 'Descartar') + btn('publish', 'Publicar cambios') : btn('generate', 'Generar borrador')}
@@ -182,20 +183,27 @@ function planBody(p: ViewPlan, st: State): string {
   const locations = new Set(p.slots.flatMap((s) => s.units.map((u) => u.unitKey))).size;
   const excTotal = report.exceptionList?.length ?? Object.values(report.exceptions ?? {}).reduce((a, b) => a + b, 0);
 
+  const missing = report.catalogue ? report.catalogue.total - report.catalogue.scheduled : 0;
   return `
-    ${catalogueCard(report.catalogue)}
-    <div class="c-grid ic-stats">
-      ${stat(`Carga (${basisLabel})`, r0(load))}
-      ${stat('Guía de capacidad', r0(capacity))}
-      ${stat('Ubicaciones', fmtInt(locations))}
-      ${isSheetPlan(p) ? '' : stat('Excepciones', fmtInt(excTotal))}
-    </div>
-    ${priorityCard(report.priority)}
-    ${rolesCard(p, st)}
-    ${report.messages?.length ? `<section class="c-card ic-card"><h2 class="ic-subhead">Reporte de carga</h2><ul class="ic-msgs">${report.messages.map((m) => `<li>${esc(m)}</li>`).join('')}</ul></section>` : ''}
+    ${missing ? catalogueCard(report.catalogue) : ''}
+    ${priorityAlert(report.priority?.alert ?? null)}
     ${weekGrid(p, st)}
     ${p.id !== null && !isSheetPlan(p) && editOf(p) === null ? '<div id="plan-close"></div>' : ''}
-    ${exceptionsPanel(report.exceptionList ?? [])}`;
+    <details class="c-card ic-card ic-fold" data-fold${st.details ? ' open' : ''}><summary><b>Carga y detalles del plan</b></summary>
+      <div class="ic-stack ic-pb0">
+        ${missing ? '' : catalogueCard(report.catalogue)}
+        <dl class="ic-kv">
+          <dt>Carga (${basisLabel})</dt><dd class="c-num">${r0(load)}</dd>
+          <dt>Guía de capacidad</dt><dd class="c-num">${r0(capacity)}</dd>
+          <dt>Ubicaciones</dt><dd class="c-num">${fmtInt(locations)}</dd>
+          ${isSheetPlan(p) ? '' : `<dt>Excepciones</dt><dd class="c-num">${fmtInt(excTotal)}</dd>`}
+        </dl>
+        ${rolesCard(p, st)}
+        ${priorityCard(report.priority)}
+        ${report.messages?.length ? `<section class="c-card ic-card"><h2 class="ic-subhead">Reporte de carga</h2><ul class="ic-msgs">${report.messages.map((m) => `<li>${esc(m)}</li>`).join('')}</ul></section>` : ''}
+        ${exceptionsPanel(report.exceptionList ?? [])}
+      </div>
+    </details>`;
 }
 
 const MISSING: Record<string, string> = {
@@ -218,7 +226,7 @@ function catalogueCard(c: StoredReport['catalogue']): string {
 
 /** The weekly priority racks of the plan and the alert. Plans saved before the list existed have none. */
 function priorityCard(p: StoredReport['priority']): string {
-  if (!p || (p.racks.length === 0 && !p.alert)) return '';
+  if (!p || p.racks.length === 0) return '';
   const rows = p.days.map((d) => `
     <div class="ic-role">
       <div class="c-between"><b>${esc(weekdayOf(d.dow))}</b><span class="c-num ic-nowrap">${r0(d.used)} / ${r0(d.capacity)} lugares</span></div>
@@ -226,10 +234,8 @@ function priorityCard(p: StoredReport['priority']): string {
       <div class="ic-units">${p.racks.filter((r) => r.days.includes(d.dow)).map((r) => `<span class="ic-unit" title="${esc(`${r.key}: ${r.level1 + r.level2} con prioridad de ${Math.round(r.load)} con stock`)}">${esc(r.key)}</span>`).join('') || '<span class="ic-muted ic-small">Sin estantes</span>'}</div>
     </div>`).join('');
   const levels = p.levels.filter((l) => l.total > 0).map((l) => `<span class="ic-nowrap">${fmtInt(l.covered)} de ${fmtInt(l.total)} SKUs de nivel ${l.level}</span>`).join(' · ');
-  return `<section class="c-card ic-card"><h2 class="ic-subhead">Prioridad de cada semana</h2>${levels ? `<p class="c-help c-num">${levels}</p>` : ''}<div class="ic-roles">${rows}</div></section>${priorityAlert(p.alert)}`;
+  return `<section class="c-card ic-card"><h2 class="ic-subhead">Prioridad de cada semana</h2>${levels ? `<p class="c-help c-num">${levels}</p>` : ''}<div class="ic-roles">${rows}</div></section>`;
 }
-
-const stat = (label: string, value: string) => `<div class="c-stat"><span class="c-stat-label">${esc(label)}</span><span class="c-stat-value">${value}</span></div>`;
 
 function roleLabel(st: State, key: RoleKey): string {
   return st.roles.find((r) => r.role_key === key)?.label ?? key;
@@ -403,10 +409,10 @@ function wire(box: HTMLElement, st: State): void {
     if (d.open) st.openDays.add(d.dataset.openDay!);
     else st.openDays.delete(d.dataset.openDay!);
   }));
+  box.querySelector<HTMLDetailsElement>('[data-fold]')?.addEventListener('toggle', (e) => (st.details = (e.target as HTMLDetailsElement).open));
   box.querySelector('[data-action="generate"]')?.addEventListener('click', () => void onGenerate(box, st));
   box.querySelector('[data-action="save"]')?.addEventListener('click', () => void onSave(box, st));
   const on = (action: string, run: () => unknown) => box.querySelector(`[data-action="${action}"]`)?.addEventListener('click', () => void run());
-  on('unlock', () => onUnlock(box, st));
   on('show', () => {
     showDraft(st.hub);
     paintDraftBar();
@@ -446,21 +452,6 @@ async function onGenerate(box: HTMLElement, st: State): Promise<void> {
     box.querySelectorAll<HTMLButtonElement>('.ic-actions button').forEach((b) => (b.disabled = false));
     progress.innerHTML = errorBox('No se pudo generar el borrador', (e as Error).message);
   }
-}
-
-async function onUnlock(box: HTMLElement, st: State): Promise<void> {
-  const done = await pinDialog({
-    title: 'Ver borrador guardado',
-    text: 'Queda abierto en esta pestaña hasta que salgas del hub.',
-    confirm: 'Ver',
-    busy: 'Revisando…',
-    pinLabel: 'PIN del hub o de administración',
-    run: async (pin) => {
-      await checkHubPin(pin, st.hub.hub_slug);
-      openDrafts(st.hub.hub_slug);
-    },
-  });
-  if (done) await reload(box, st, 'draft');
 }
 
 async function onEdit(box: HTMLElement, st: State): Promise<void> {

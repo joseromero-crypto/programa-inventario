@@ -8,7 +8,7 @@ Items marked **(default)** were chosen by Claude, not by Jose; they can change w
 | Who | Access | Can do |
 |---|---|---|
 | Admin (Jose) | admin PIN | everything, every hub; each hub's priority list |
-| Coordinator | one PIN per hub | edit their own hub: capacities, days, plan moves |
+| Coordinator | one PIN per hub | see everything of their own hub, behind the Coordinador button; edit its capacities, days, plan moves |
 | Auxiliar | no PIN | see their racks and mark them as done (personal tracking only) |
 
 PINs are stored hashed and checked only in Edge Functions. **What counts as confirmed is always Retool's data**, read the next day.
@@ -148,6 +148,12 @@ Admin shows the database size.
 - "Posición armado" is filled for 4,857 of 4,889 products: useful to check that Retool matches the sorting.
 
 ## 6. Screens (Spanish, Calii theme, hub picker on every load)
+
+**Changed 2026-12-22 (Jose), wins over the list below:**
+- A hub opens on **Mi día**: person only, always today. Another day is the coordinator's to look at, in Plan.
+- Everything else of the hub is behind the **Coordinador** button (hub PIN or admin PIN), locked again on going back to Mi día.
+- **Cumplimiento** is the first thing in Coordinador and in Administración (every hub): per person, products confirmed and how many of
+  their assigned products, for the last day with data, its week and the cycle. No filters. Completion goes before deltas.
 1. **Guía de estructura:** hub → aisle → rack → level → products. Totals at each step: products, with stock, level 1 and 2, without
    position. Later: 2D map, then 3D (needs each hub's layout, which nobody has yet).
 2. **Mi día** (phone first): pick hub, person and day. Racks in walking order, each with its number of products and a check mark.

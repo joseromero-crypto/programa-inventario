@@ -24,7 +24,26 @@ export function assemblyCategory(raw: string | null | undefined): Category {
   return null;
 }
 
-export async function fetchMasterview(): Promise<MvProduct[]> {
+const KEEP_MS = 10 * 60_000;
+/** One answer for the whole tab for 10 minutes: every hub's screens ask for the same list. A failed one isn't kept. */
+function kept<T>(read: (key: string) => Promise<T>): (key: string) => Promise<T> {
+  const got = new Map<string, { at: number; value: Promise<T> }>();
+  return (key) => {
+    const hit = got.get(key);
+    if (hit && Date.now() - hit.at < KEEP_MS) return hit.value;
+    const value = read(key);
+    got.set(key, { at: Date.now(), value });
+    value.catch(() => got.delete(key));
+    return value;
+  };
+}
+
+const products = kept(readMasterview);
+export const fetchMasterview = (): Promise<MvProduct[]> => products('');
+export const fetchTiers = kept(readTiers);
+export const fetchSupply = kept(readSupply);
+
+async function readMasterview(): Promise<MvProduct[]> {
   const { data, error } = await supabase.rpc('ic_mv_products');
   if (error) throw new Error(error.message);
   return (data as [string, string | null, string | null, string | null, string | null, string | null, string | null][]).map(
@@ -32,13 +51,13 @@ export async function fetchMasterview(): Promise<MvProduct[]> {
   );
 }
 
-export async function fetchTiers(city: string): Promise<CityTierRow[]> {
+async function readTiers(city: string): Promise<CityTierRow[]> {
   const { data, error } = await supabase.rpc('ic_mv_tiers', { p_city: city });
   if (error) throw new Error(error.message);
   return (data as [string, string | null][]).map(([sku, tiers]) => ({ sku, city, tiers }));
 }
 
-export async function fetchSupply(city: string): Promise<SupplyRow[]> {
+async function readSupply(city: string): Promise<SupplyRow[]> {
   const { data, error } = await supabase.rpc('ic_mv_supply', { p_city: city });
   if (error) throw new Error(error.message);
   return (data as [string, string | null, number | null][]).map(([sku, supplier, minDays]) => ({ sku, supplier, minDays }));

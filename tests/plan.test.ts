@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { generate } from '../src/generator';
 import { ANCHOR_MONDAY, buildGeneratorInput, type RawInputs } from '../src/lib/plan/inputs';
-import { dayStats, slotTotals, toDraftPayload, unitTags, viewFromPayload } from '../src/lib/plan/model';
+import { dayStats, slotTotals, toDraftPayload, viewFromPayload } from '../src/lib/plan/model';
 import { mondayOf } from '../src/lib/time';
 import { parseAdminRequest, rpcCall, sqlError } from '../supabase/functions/_shared/plan_admin';
 import { CONTRY_RULES, contryInput } from './generator/helpers';
@@ -90,18 +90,6 @@ describe('toDraftPayload', () => {
     const t = slotTotals(s.units);
     expect(t.locations).toBe(s.units.length);
     expect(t.skus).toBe(Math.round(s.units.reduce((n, u) => n + u.skuCount + u.looseCount, 0)));
-  });
-});
-
-describe('unitTags', () => {
-  it('names the layer, the freezer group by global week, and the sin-estante share', () => {
-    const base = { unitKind: 'shelf' as const, looseCount: 0, moved: false };
-    expect(unitTags({ ...base, layer: 'tier0' }, 1)).toEqual(['tier 0']);
-    expect(unitTags({ ...base, unitKind: 'freezer', layer: 'freezer' }, 1)).toEqual(['congeladores grupo A']);
-    expect(unitTags({ ...base, unitKind: 'freezer', layer: 'freezer' }, 2)).toEqual(['congeladores grupo B']);
-    expect(unitTags({ ...base, layer: 'tier_weekly' }, 3)).toEqual(['tiers semanales']);
-    expect(unitTags({ ...base, unitKind: 'unidentified', layer: 'unidentified' }, 1)).toEqual(['bloque extra: ubicaciones sin identificar']);
-    expect(unitTags({ ...base, layer: 'rotation', looseCount: 2.6, moved: true }, 1)).toEqual(['rotación mensual', 'incluye ~3 sin estante', 'movida por coordinador']);
   });
 });
 

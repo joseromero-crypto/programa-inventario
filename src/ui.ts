@@ -10,12 +10,12 @@ export const icons = {
   back: svg('<path d="m15 6-6 6 6 6"/>', 20),
 };
 
-export function header(opts: { title: string; sub?: string; back?: string }): string {
+export function header(opts: { title: string; sub?: string; back?: string; /** Extra button next to back. */ side?: string }): string {
   return `
     <header class="c-header">
       <div class="c-between">
         <div class="c-brand"><span class="c-brand-mark"></span>Calii</div>
-        ${opts.back ? `<button class="c-btn c-btn--ghost c-btn--sm" data-action="back">${icons.back}${esc(opts.back)}</button>` : ''}
+        <div class="c-row">${opts.back ? `<button class="c-btn c-btn--ghost c-btn--sm" data-action="back">${icons.back}${esc(opts.back)}</button>` : ''}${opts.side ?? ''}</div>
       </div>
       <h1 class="c-title">${esc(opts.title)}</h1>
       ${opts.sub ? `<p class="c-sub">${esc(opts.sub)}</p>` : ''}

@@ -77,6 +77,8 @@ export interface Tracking {
   units: TrackedUnit[];
   coverage: Coverage;
   thresholds: Thresholds;
+  /** The confirmations it was built from. */
+  conf: ConfRow[];
 }
 
 export const GROUP_FREEZERS = 'Congeladores';
@@ -149,6 +151,7 @@ export function buildTracking(a: {
     units: [...byKey.values()].sort((x, y) => x.rank - y.rank),
     coverage: cycleCoverage(unitSkus, conf.rows, plan.cycleStart, to),
     thresholds,
+    conf: conf.rows,
   };
 }
 

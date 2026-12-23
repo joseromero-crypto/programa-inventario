@@ -3,10 +3,12 @@
 export interface HubRef { hub_slug: string; display_name: string }
 export type View =
   | { name: 'picker' }
-  | { name: 'hub'; hub: HubRef }
+  /** What a hub opens on: the team's screen. */
+  | { name: 'miDia'; hub: HubRef }
+  /** From here down, behind the hub's PIN. */
+  | { name: 'coordinador'; hub: HubRef }
   | { name: 'admin' }
   | { name: 'plan'; hub: HubRef }
-  | { name: 'miDia'; hub: HubRef }
   | { name: 'estructura'; hub: HubRef }
   /** admin: opened from Administración, with the hub selector on top. */
   | { name: 'prioridades'; hub: HubRef; admin?: boolean }

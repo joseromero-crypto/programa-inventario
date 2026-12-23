@@ -1,25 +1,21 @@
 // Hub › Seguimiento (spec 7.4): the plan's locations matched to confirmations.
 // Done or not, that's all it says (Jose, 2026-12-21): whoever did it counts, and doing it after its day
-// only adds an asterisk. Late and other-role are Desempeño's. Three views: by shelf (every location of
-// the hub grouped by aisle, or one person's with their totals), by day (each person's locations), and pendientes (what each person missed).
+// only adds an asterisk. Late and other-role are Desempeño's. One view, by shelf: every location of the hub grouped by
+// aisle, or one person's with their totals. Who did their task, by day, is Cumplimiento's (2026-12-22).
 // v1 is a list. A floor map would reuse groups() (aisle → locations, walking order) as its data.
 import { syncServerNow } from '../lib/sources/clock';
 import { fetchHubConfig, type RoleRow } from '../lib/plan/inputs';
-import { dayInWeek, dayName, dayShort, dayTimeName, momentName } from '../lib/dayLabel';
+import { dayName, dayShort, dayTimeName, momentName } from '../lib/dayLabel';
 import { isSheetPlan } from '../lib/plan/model';
 import { doneAfter, groups, fetchTrackedPlan, loadTracking, outcomeOf, roleLoad, type TrackedUnit, type TrackedVisit, type Tracking } from '../lib/seguimiento/data';
 import { workdaysBetween } from '../lib/time';
 import type { HubRef } from '../router';
 import { errorBox, esc, fmtInt, fmtPct, header } from '../ui';
 
-type Tab = 'estante' | 'dia' | 'pendientes';
-
 interface State {
   hub: HubRef;
   t: Tracking;
-  tab: Tab;
   open: Set<string>; // aisles opened in the shelf view
-  day: string;
   filter: 'all' | 'missed';
   role: string | null; // the person chosen in the shelf view; null = everyone
 }
@@ -27,7 +23,7 @@ interface State {
 export async function renderSeguimiento(root: HTMLElement, hub: HubRef): Promise<void> {
   root.innerHTML = `
     <main class="c-page">
-      ${header({ title: 'Seguimiento', sub: hub.display_name, back: hub.display_name })}
+      ${header({ title: 'Seguimiento', sub: hub.display_name, back: 'Coordinador' })}
       <div class="ic-stack" id="seg">
         <p class="c-help" id="seg-msg">Leyendo el plan, el sorting y las confirmaciones…</p>
         <div class="c-skeleton" style="height:120px"></div><div class="c-skeleton" style="height:360px"></div>
@@ -42,15 +38,12 @@ export async function renderSeguimiento(root: HTMLElement, hub: HubRef): Promise
     }
     const t = await loadTracking(hub.hub_slug, plan, roles, today);
     if (!box.isConnected) return;
-    const days = planDays(t);
-    const day = [...days].reverse().find((d) => d <= today) ?? days[0] ?? today;
-    paint(box, { hub, t, tab: 'estante', open: new Set(), day, filter: 'all', role: null });
+    paint(box, { hub, t, open: new Set(), filter: 'all', role: null });
   } catch (e) {
     if (box.isConnected) box.innerHTML = errorBox('No se pudo cargar el seguimiento', (e as Error).message);
   }
 }
 
-const planDays = (t: Tracking) => [...new Set(t.plan.slots.map((s) => s.day))].sort();
 const roleLabel = (roles: RoleRow[], k: string) => roles.find((r) => r.role_key === k)?.label ?? (k === 'extra' ? 'Coordinador' : k);
 
 function whoLabel(t: Tracking, i: number): string {
@@ -90,16 +83,10 @@ const shelves = (n: number) => `${fmtInt(n)} ${n === 1 ? 'estante' : 'estantes'}
 
 function paint(box: HTMLElement, st: State): void {
   const t = st.t;
-  const tabs: [Tab, string][] = [['estante', 'Por estante'], ['dia', 'Por día'], ['pendientes', 'Pendientes']];
   box.innerHTML = `
     ${freshness(t)}
     ${summary(t)}
-    <div class="c-seg ic-seg-full" role="tablist">${tabs.map(([k, l]) => `<button role="tab" data-tab="${k}" class="${st.tab === k ? 'is-active' : ''}">${l}</button>`).join('')}</div>
-    <div id="seg-body" class="ic-seg-body">${st.tab === 'estante' ? byShelf(st) : st.tab === 'dia' ? byDay(st) : pendientes(st)}</div>`;
-  box.querySelectorAll<HTMLButtonElement>('[data-tab]').forEach((b) => b.addEventListener('click', () => {
-    st.tab = b.dataset.tab as Tab;
-    paint(box, st);
-  }));
+    <div class="ic-seg-body">${byShelf(st)}</div>`;
   box.querySelectorAll<HTMLButtonElement>('[data-aisle]').forEach((b) => b.addEventListener('click', () => {
     const k = b.dataset.aisle!;
     if (st.open.has(k)) st.open.delete(k);
@@ -116,32 +103,12 @@ function paint(box: HTMLElement, st: State): void {
     paint(box, st);
     box.querySelector<HTMLElement>(`[data-role="${CSS.escape(b.dataset.role!)}"]`)?.focus({ preventScroll: true });
   }));
-  box.querySelectorAll<HTMLButtonElement>('[data-week]').forEach((b) => b.addEventListener('click', () => {
-    const w = Number(b.dataset.week);
-    const days = planDays(t).filter((d) => weekOf(t, d) === w);
-    st.day = days.find((d) => dayInWeek(d) === dayInWeek(st.day)) ?? days[0] ?? st.day;
-    paint(box, st);
-  }));
-  box.querySelectorAll<HTMLButtonElement>('[data-day]').forEach((b) => b.addEventListener('click', () => {
-    st.day = b.dataset.day!;
-    paint(box, st);
-  }));
 }
 
-const weekOf = (t: Tracking, d: string) => t.plan.slots.find((s) => s.day === d)?.week ?? 0;
-
 function freshness(t: Tracking): string {
-  const p = t.plan;
-  const last = t.lastEventTs ? momentName(new Date(t.lastEventTs), p) : 'ninguna';
+  const last = t.lastEventTs ? momentName(new Date(t.lastEventTs), t.plan) : 'ninguna';
   const stale = t.dataThrough ? workdaysBetween(t.dataThrough, t.today) > 2 : true;
-  const draft = p.status === 'draft';
-  return `
-    <section class="c-card ic-card ic-fresh">
-      <div class="c-between"><span class="c-label">Confirmaciones hasta</span>${stale ? '<span class="c-tag c-tag--ink">Desactualizado</span>' : ''}</div>
-      <b class="ic-fresh-when">${esc(last)}</b>
-      <p class="c-help">Llegan cuando se sube el archivo de confirmaciones a Drive y el puente de las 23:00 las copia. Lo de después todavía no aparece, y por eso no se marca como no hecho.</p>
-      <p class="c-help">${draft ? '<b>Plan en borrador (sin activar).</b> Así se vería el seguimiento del ' : isSheetPlan(p) ? 'Programa de la hoja: ' : 'Plan activo: '}${isSheetPlan(p) ? '' : `ciclo ${p.cycleNo ?? ''}, `}Semana 1 a ${p.cycleWeeks}. Hoy es ${esc(dayName(t.today, p))}.</p>
-    </section>`;
+  return `<div class="c-between"><span class="c-help">${t.plan.status === 'draft' ? '<b>Plan en borrador, sin activar.</b> ' : ''}Última confirmación: ${esc(last)}</span>${stale ? '<span class="c-tag c-tag--ink">Desactualizado</span>' : ''}</div>`;
 }
 
 function summary(t: Tracking): string {
@@ -152,14 +119,14 @@ function summary(t: Tracking): string {
     <section class="c-highlight" aria-label="Avance del ciclo">
       <span class="c-label ic-on-teal">Productos confirmados en el ciclo</span>
       <b class="ic-cov c-num">${fmtPct(pct)}</b>
-      <span class="ic-small c-num">${fmtInt(cov.confirmedInSorting)} de ${fmtInt(cov.inSorting)} productos del sorting, confirmados por quien sea.</span>
+      <span class="ic-small c-num">${fmtInt(cov.confirmedInSorting)} de ${fmtInt(cov.inSorting)} productos del hub, por quien sea.</span>
       <span class="c-label ic-on-teal">Estantes programados</span>
       <div class="c-cells ic-sum-cells">
         <div class="c-cell"><span>Hechos</span><b class="c-num">${fmtInt(c.done)}</b></div>
         <div class="c-cell"><span>No hechos</span><b class="c-num">${fmtInt(c.missed)}</b></div>
         <div class="c-cell"><span>Por venir</span><b class="c-num">${fmtInt(c.todo)}</b></div>
       </div>
-      <span class="ic-small">Hecho = al menos ${Math.round(Number(t.thresholds.done_ratio) * 100)}% de sus productos con stock confirmados, por quien sea. Confirmar en 0 no cuenta. Un estante que toca varias veces en el ciclo cuenta cada vez.${c.gone ? ` ${c.gone === 1 ? '1 no se cuenta porque no está' : `${fmtInt(c.gone)} no se cuentan porque no están`} en el sorting.` : ''}</span>
+      <span class="ic-small">Hecho = al menos ${Math.round(Number(t.thresholds.done_ratio) * 100)}% de sus productos con stock. Confirmar en 0 no cuenta.${c.gone ? ` ${c.gone === 1 ? '1 no se cuenta porque no está' : `${fmtInt(c.gone)} no se cuentan porque no están`} en el sorting.` : ''}</span>
     </section>`;
 }
 
@@ -256,61 +223,4 @@ function visitLine(t: Tracking, v: TrackedVisit, cls: string): string {
       <span class="ic-small">${esc(roleLabel(t.roles, v.slot.role))}${v.slot.extra ? ' · bloque extra' : ''} · ${fmtInt(r.byAnyone)} de ${fmtInt(r.skus)} confirmados, meta ${fmtInt(r.target)}${r.zeros ? ` · ${fmtInt(r.zeros)} en 0, no ${r.zeros === 1 ? 'cuenta' : 'cuentan'}` : ''}</span>
       ${people ? `<span class="ic-small ic-muted">${people}</span>` : ''}
     </div>`;
-}
-
-// ───────────── by day ─────────────
-
-function byDay(st: State): string {
-  const t = st.t;
-  const days = planDays(t);
-  const weeks = [...new Set(days.map((d) => weekOf(t, d)))].sort((a, b) => a - b);
-  const w = weekOf(t, st.day);
-  const picker = `
-    <div class="c-field"><span class="c-label">Semana</span>
-      <div class="c-seg ic-seg-full" role="group" aria-label="Semana">${weeks.map((x) => `<button data-week="${x}" class="${x === w ? 'is-active' : ''}" aria-pressed="${x === w}" aria-label="Semana ${x}">${x}</button>`).join('')}</div></div>
-    <div class="c-field"><span class="c-label">Día</span>
-      <div class="ic-chipset">${days.filter((d) => weekOf(t, d) === w).map((d) => `<button class="c-chip${d === st.day ? ' is-active' : ''}" data-day="${d}" aria-pressed="${d === st.day}">${esc(dayInWeek(d))}${d === t.today ? ' · hoy' : ''}</button>`).join('')}</div></div>`;
-  const slots = t.plan.slots.filter((s) => s.day === st.day && s.units.length);
-  const byRole = new Map<string, TrackedVisit[]>();
-  for (const v of t.visits) if (v.slot.day === st.day) (byRole.get(v.slot.role) ?? byRole.set(v.slot.role, []).get(v.slot.role)!).push(v);
-  const cards = t.roles.filter((r) => byRole.has(r.role_key)).map((r) => {
-    const vs = byRole.get(r.role_key)!.sort((a, b) => a.unit.walkRank - b.unit.walkRank);
-    const c = counts(t, vs);
-    return `
-      <section class="c-card ic-card">
-        <div class="c-between"><h2 class="ic-subhead ic-mt0">${esc(r.label)}</h2><span class="c-num ic-nowrap ic-small"><b>${fmtInt(c.done)}</b> de ${fmtInt(vs.length - c.gone)} hechos</span></div>
-        <ul class="ic-daylist">${vs.map((v) => `
-          <li><span class="ic-daylist-key"><b class="ic-nowrap">${esc(v.unit.unitKey)}</b><span class="ic-muted ic-small c-num ic-nowrap">${fmtInt(v.final.byAnyone)} de ${fmtInt(v.final.skus)} productos confirmados${v.slot.extra ? ' · bloque extra' : ''}</span></span>${statusTag(t, v)}</li>`).join('')}</ul>
-      </section>`;
-  }).join('');
-  return `${picker}
-    <p class="c-help">${esc(dayName(st.day, t.plan))}${!t.dataThrough || t.dataThrough < st.day ? ' · las confirmaciones de este día todavía no llegan.' : ''}</p>
-    ${slots.length ? `${cards}${lateNote([...byRole.values()].flat())}` : '<div class="c-empty">Nadie tiene estantes este día.</div>'}`;
-}
-
-// ───────────── pendientes ─────────────
-
-/** Per person: what they missed, under the day it was due, and how much is still to come. */
-function pendientes(st: State): string {
-  const t = st.t;
-  const cards = t.roles.map((r) => {
-    const vs = t.visits.filter((v) => !v.slot.extra && v.slot.role === r.role_key);
-    if (!vs.length) return '';
-    const missed = vs.filter((v) => outcomeOf(v, t) === 'missed');
-    const todo = vs.filter((v) => outcomeOf(v, t) === 'todo');
-    const days = [...new Set(missed.map((v) => v.slot.day))].sort();
-    const noData = todo.filter((v) => v.slot.day < t.today).length;
-    const cell = (label: string, n: number) => `<div class="c-cell c-cell--white"><span>${label}</span><b class="c-num">${fmtInt(n)}</b></div>`;
-    return `
-      <section class="c-card ic-card ic-missed">
-        <h2 class="ic-subhead ic-mt0">${esc(r.label)}</h2>
-        <div class="c-cells">${cell('No hechos', missed.length)}${noData ? cell('Sin datos aún', noData) : ''}${cell('Para hoy', todo.filter((v) => v.slot.day === t.today).length)}${cell('Más adelante', todo.filter((v) => v.slot.day > t.today).length)}</div>
-        ${days.map((d) => `
-          <div class="ic-missed-day"><span class="c-label">${esc(dayName(d, t.plan))}</span>
-            <div class="ic-units">${missed.filter((v) => v.slot.day === d).sort((a, b) => a.unit.walkRank - b.unit.walkRank).map((v) => `<span class="ic-unit">${esc(v.unit.unitKey)}</span>`).join('')}</div></div>`).join('') || '<p class="c-help">No le falta ningún estante de días anteriores.</p>'}
-      </section>`;
-  }).join('');
-  return `
-    <p class="c-help">Estantes que ya tocaban y no se han hecho, en el día que les tocaba.</p>
-    ${cards || '<div class="c-empty">Nadie tiene estantes en este ciclo.</div>'}`;
 }

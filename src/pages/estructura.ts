@@ -18,7 +18,7 @@ interface View { s: Structure; a: Assignments | null; t: Tracking | null }
 export async function renderEstructura(root: HTMLElement, hub: HubRef): Promise<void> {
   root.innerHTML = `
     <main class="c-page c-page--wide">
-      ${header({ title: 'Guía de estructura', sub: hub.display_name, back: hub.display_name })}
+      ${header({ title: 'Guía de estructura', sub: hub.display_name, back: 'Coordinador' })}
       <div class="ic-stack" id="guia"><div class="c-skeleton" style="height:120px"></div><div class="c-skeleton" style="height:420px"></div></div>
     </main>`;
   const box = root.querySelector<HTMLElement>('#guia')!;

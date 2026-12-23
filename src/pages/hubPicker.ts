@@ -25,7 +25,7 @@ export async function renderHubPicker(root: HTMLElement): Promise<void> {
 
   root.querySelectorAll<HTMLButtonElement>('[data-hub]').forEach((b) => b.addEventListener('click', () => {
     const h = hubs.find((x) => x.hub_slug === b.dataset.hub)!;
-    go({ name: 'hub', hub: { hub_slug: h.hub_slug, display_name: h.display_name } });
+    go({ name: 'miDia', hub: { hub_slug: h.hub_slug, display_name: h.display_name } });
   }));
   root.querySelector('[data-action="admin"]')?.addEventListener('click', () => go({ name: 'admin' }));
 }

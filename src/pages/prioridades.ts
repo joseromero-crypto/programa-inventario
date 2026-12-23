@@ -33,7 +33,7 @@ const plural = (n: number, one: string, many: string) => `${fmtInt(n)} ${n === 1
 export async function renderPrioridades(root: HTMLElement, hub: HubRef, admin = false): Promise<void> {
   root.innerHTML = `
     <main class="c-page c-page--wide">
-      ${header({ title: 'Lista de prioridad', sub: admin ? undefined : hub.display_name, back: admin ? ADMIN_TITLE : hub.display_name })}
+      ${header({ title: 'Lista de prioridad', sub: admin ? undefined : hub.display_name, back: admin ? ADMIN_TITLE : 'Coordinador' })}
       ${admin ? '<div data-switch></div>' : ''}
       <div id="prio"><div class="c-skeleton" style="height:420px"></div></div>
     </main>`;
