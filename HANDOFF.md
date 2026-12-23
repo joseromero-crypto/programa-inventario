@@ -9,13 +9,13 @@ coverage table and suggested move in these notes and in the spec is provisional:
 He will say when the data is correct; drafts are generated then.
 
 ## 2026-12-22 — CH Guadalupe in the daily files
-**Not live yet, needs Jose's yes:** migration 0023 (its two logins) and `ic-daily`. Until both are in, the 7:30 task fails for CH Guadalupe only (400 "Hub desconocido")
-and sends the Slack DM. **Left for Jose:** push (the upload card).
+**Live (2026-12-22, Jose's yes):** migration 0023 (its two logins) and `ic-daily`. **Left for Jose:** push (the upload card).
 - Daily files are now for every **active** hub (`active`), not only the ones in the plan (`in_plan`): `ic-daily`, `scripts/registros.mjs`, Administración › Archivos.
   CH Guadalupe stays `in_plan = false`: "Próximamente" in the picker, not in Datos, Desempeño or Comparar hubs.
 - Its accounts are `aux.inventario.mty` and `aux.calidad.mty` (Dec 21: 212 and 16 confirmations, nobody else). 4,924 products, 2,339 with stock.
 - The task will also recover CH Guadalupe since Dec 7, like the others. For days nobody confirmed, the script now compares with the hub's closest file, before or after.
-- Dec 21 is already downloaded (`~/Downloads/registros-inventario/2026-12-21/ch-guadalupe.csv`): once live, `node scripts/registros.mjs subir ch-guadalupe 2026-12-21`.
+- Dec 21 is loaded (228 confirmations, 2,338 with stock). Dec 7-20 is left for the morning task.
+- `20261222235243_rec_sku_proveedor` is a placeholder for the receiving app's migration.
 - The first morning run (Dec 22, 7:32) loaded Dec 21 for the 7 hubs with no errors.
 
 ## 2026-12-21 — Seguimiento by person; the Guía says who, when and the last time
