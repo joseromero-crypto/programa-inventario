@@ -399,33 +399,26 @@ button.ic-unit:hover{background:var(--c-surface-hover);border-color:var(--c-line
 .ic-block{display:block}
 .ic-right{text-align:right}
 
-/* Cumplimiento: per person, what was confirmed and how much of it was their task, for the day, the week and the cycle */
+/* Cumplimiento: one table. A line is a name and three numbers; it opens into the next level */
 .ic-pb0{padding-bottom:0}
-.ic-comp{gap:0}
-.ic-comp .c-between:has(>.c-h2){margin-bottom:var(--s-3)}
-.ic-comp>summary{list-style:none;cursor:pointer}
-.ic-comp>summary::-webkit-details-marker{display:none}
-/* Folded: only who fell short. Open: everyone, so the short list would repeat them */
-.ic-comp-short{display:flex;flex-direction:column;gap:6px;padding-top:10px;font-size:14px}
-.ic-comp[open] .ic-comp-short{display:none}
-.ic-comp[open]>summary{border-bottom:1px solid var(--c-line)}
-.ic-comp-cells{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--s-2)}
-.ic-comp-cells>span{white-space:nowrap}
-.ic-comp-cells b{font-size:18px;font-weight:800;letter-spacing:-.02em}
-.ic-comp-head{font-size:12px;font-weight:700;color:var(--c-muted);padding-bottom:var(--s-2)}
+.ic-comp-page{max-width:640px}
+.ic-comp{padding:var(--s-3) var(--s-4)}
+.ic-comp summary{cursor:pointer;list-style:none}
+.ic-comp summary::-webkit-details-marker{display:none}
+.ic-comp-line{display:grid;grid-template-columns:minmax(0,1fr) repeat(3,54px);gap:6px;align-items:center;min-height:56px;font-size:15px}
+.ic-comp-line>:not(:first-child){text-align:right;white-space:nowrap}
+.ic-comp-line .is-met{color:var(--c-teal-dark)}
+.ic-comp .ic-comp-head{min-height:28px;font-size:12px;font-weight:600;color:var(--c-muted)}
 .ic-comp-row{border-top:1px solid var(--c-line)}
-.ic-comp-sum{display:flex;flex-direction:column;gap:4px;padding:10px 0;font-size:14px}
-summary.ic-comp-sum{cursor:pointer;list-style:none}
-summary.ic-comp-sum::-webkit-details-marker,summary.ic-comp-day::-webkit-details-marker{display:none}
-.ic-comp-name{display:flex;align-items:center;justify-content:space-between;gap:var(--s-2);min-height:26px}
-.ic-comp-row>.c-help{padding:var(--s-1) 0 var(--s-3)}
-.ic-comp-week{padding:var(--s-2) 14px;margin-bottom:var(--s-2);border-radius:var(--r-md);background:var(--c-white)}
-.ic-comp-day{display:grid;grid-template-columns:minmax(0,1fr) 52px 104px;gap:var(--s-2);align-items:center;min-height:36px;font-size:14px;list-style:none}
+.ic-comp-in{margin-bottom:var(--s-3);padding-left:var(--s-3);border-left:2px solid var(--c-line)}
+.ic-comp-in>.ic-comp-row:first-child{border-top:none}
+.ic-comp-in .ic-comp-line,.ic-comp-row.ic-muted .ic-comp-line{font-size:14px;min-height:48px}
+.ic-comp-row.ic-muted .ic-comp-line>:not(:first-child){font-size:12px}
+.ic-comp-days{padding:var(--s-2) 14px;margin-bottom:var(--s-3);border-radius:var(--r-md);background:var(--c-white)}
+.ic-comp-day{display:grid;grid-template-columns:minmax(0,1fr) 96px 44px;gap:var(--s-2);align-items:center;min-height:36px;font-size:14px}
 .ic-comp-day>:not(:first-child){text-align:right;white-space:nowrap}
-.ic-comp-day.is-week{border-bottom:1px solid var(--c-line)}
-summary.ic-comp-day{cursor:pointer}
-summary.ic-comp-day>span:first-child{text-decoration:underline;text-decoration-color:var(--c-faint);text-underline-offset:3px}
-.ic-comp-open .ic-prods{padding-left:var(--s-3);margin-bottom:var(--s-2);border-left:2px solid var(--c-line)}
+.ic-comp-link{text-decoration:underline;text-decoration-color:var(--c-faint);text-underline-offset:3px}
+.ic-comp-days .ic-prods{padding-left:var(--s-3);margin-bottom:var(--s-2);border-left:2px solid var(--c-line)}
 
 /* A section folded to one line */
 .ic-fold>summary{display:flex;align-items:center;justify-content:space-between;gap:var(--s-3);min-height:28px;cursor:pointer;list-style:none;font-size:16px}

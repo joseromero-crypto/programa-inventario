@@ -12,10 +12,11 @@ He will say when the data is correct; drafts are generated then.
 Only screens; no migration or deploy. **Left for Jose:** create each hub's PIN (none has one: Administración › Ajustes › Hubs › Configuración), then push.
 Without its PIN a coordinator can't open Plan, Seguimiento or the Guía; the admin PIN opens any hub.
 - **Asked by Jose:** less noise; completion counted in products, per person, by day, week and cycle, before deltas; auxiliars only see Mi día.
-- **Cumplimiento** (`src/pages/cumplimiento.ts`, rules in `src/lib/cumplimiento/stats.ts`): Administración opens on it with every hub, and it is the top of
-  Coordinador. No filters. Three columns: the last day with data that had racks, its week, the cycle. Big number = different products confirmed (zeros
-  included); below it, "77 de 80" = of the products assigned, how many that person confirmed. "Cumplió" = 80% (`done_ratio`). A person opens into their
-  days, and a day into the racks left short. One line of deltas, absolute, in money. On a phone each hub is folded to its totals and who fell short.
+- **Cumplimiento** (`src/pages/cumplimiento.ts`, rules in `src/lib/cumplimiento/stats.ts`): Administración opens on it, and it is the top of Coordinador.
+  Second version, same day: Jose found the first one (a card per hub, about 30 numbers each) overwhelming. Now it is one table: a line per hub with three
+  percentages (of the products assigned, how many the assigned people confirmed: last day with data, week, cycle) and "1 de 2 cumplieron". Teal = 80% (`done_ratio`)
+  or more. The day is named only when it isn't yesterday. A hub opens into its people ("77 de 80") and one line of deltas, absolute, in money; a person into their
+  days, with everything they confirmed next to their task; a day into the racks left short. Coordinador starts at its people. Coordinators' own confirmations are only in Desempeño.
   - Assigned = `positiveEst` of their racks; done = `byRole` up to the late window. Same rule as `planStats`, checked equal for the 7 hubs; confirmed per day equals `ic_coverage`.
   - Weeks and the cycle add up their days. Only days with data count; the bloque extra doesn't.
   - Yesterday shows after the 7:30 task. The same day shows only if its file is loaded that evening (Archivos).
