@@ -152,9 +152,9 @@ Admin shows the database size.
 **Changed 2026-12-22 (Jose), wins over the list below:**
 - A hub opens on **Mi día**: person only, always today. Another day is the coordinator's to look at, in Plan.
 - Everything else of the hub is behind the **Coordinador** button (hub PIN or admin PIN), locked again on going back to Mi día.
-- **Cumplimiento** is the first thing in Coordinador and in Administración (every hub): per hub and person, **Asignado** (100%) and
-  **Progreso** (of that whole), in % and count of products. One filter: cycle, week (default, the current one) or a day; a day without data yet
-  shows only Asignado (changed 2026-12-23). Completion goes before deltas.
+- **Cumplimiento** is the first thing in Coordinador and in Administración (every hub): per hub and person, **Asignado** (done of what was
+  assigned so far, should be 100%) and **Progreso** (done of the whole period), in % and count of products. One filter, the same as Desempeño: cycle, week
+  (default, the current one) or a day, which shows only Asignado (changed 2026-12-23). Completion goes before deltas.
 1. **Guía de estructura:** hub → aisle → rack → level → products. Totals at each step: products, with stock, level 1 and 2, without
    position. Later: 2D map, then 3D (needs each hub's layout, which nobody has yet).
 2. **Mi día** (phone first): pick hub, person and day. Racks in walking order, each with its number of products and a check mark.

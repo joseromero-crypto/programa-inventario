@@ -13,11 +13,14 @@ Only screens; no migration or deploy. **Left for Jose:** create each hub's PIN (
 Without its PIN a coordinator can't open Plan, Seguimiento or the Guía; the admin PIN opens any hub.
 - **Asked by Jose:** less noise; completion counted in products, per person, by day, week and cycle, before deltas; auxiliars only see Mi día.
 - **Cumplimiento** (`src/pages/cumplimiento.ts`, rules in `src/lib/cumplimiento/stats.ts`): Administración opens on it, and it is the top of Coordinador.
-  Third version (Jose, 2026-12-23): two columns, **Asignado** (always 100%, the whole period, days to come included) and **Progreso** (done of that whole, so it
-  only reaches 100% when the week or cycle ends), each in % and count. The filter is Desempeño's (`mountPeriod`, `single`): Por ciclo (opens on the current week, one at a time)
-  or Por fecha (Hoy, Ayer, or one day in the calendar, also days to come). A day whose
-  data hasn't arrived shows only Asignado. Teal = 80% (`done_ratio`) or more of the whole period. A hub opens into its people and one line of deltas (absolute, in
-  money); a person into weeks, days and racks, and everything they confirmed. Products done ahead of their day, same week, already count. Coordinador starts at its people.
+  Third version (Jose, 2026-12-23): two columns, each in % and "x de y". **Asignado** = done of what was assigned SO FAR in the period (days with data), so its
+  denominator grows every day and it should be 100%; teal = 80% (`done_ratio`) or more. **Progreso** = done of everything assigned in the period, 100% only at
+  its end. One day shows only Asignado; before its data arrives, "—" and how many products it has. A hub opens into its people and one line of deltas
+  (absolute, in money); a person into weeks, days and racks, and everything they confirmed. Products done ahead of their day, same week, count in Progreso
+  only. Coordinador starts at its people.
+- **One period filter for Cumplimiento, Coordinador and Desempeño** (`desempenoPeriodo.ts`, `lib/desempeno/period.ts`): Por ciclo (opens on the current week) or
+  Por fecha (Hoy, Ayer, a day in the calendar, also days to come). One tap, one period: several weeks, "7 días" and date ranges are gone. Both screens are one
+  centered column (`.ic-col`).
   - Assigned = `positiveEst` of their racks; done = `byRole` up to the late window. Same rule as `planStats`, checked equal for the 7 hubs; confirmed per day equals `ic_coverage`.
   - Weeks and the cycle add up their days (`PersonLine.planned`; `days` has only those with data, for Desempeño). The bloque extra doesn't count.
   - Yesterday shows after the 7:30 task. The same day shows only if its file is loaded that evening (Archivos).

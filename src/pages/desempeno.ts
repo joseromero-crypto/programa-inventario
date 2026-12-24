@@ -1,10 +1,10 @@
-// Administración › Desempeño (app spec, section 6, screen 4), for the period chosen on top (desempenoPeriodo.ts; the whole
-// cycle to start): first what each person confirmed and how much of it was their task, then what it found (deltas), and
+// Administración › Desempeño (app spec, section 6, screen 4), for the period chosen on top (desempenoPeriodo.ts; the current
+// week to start): first what each person confirmed and how much of it was their task, then what it found (deltas), and
 // who confirmed on a computer. Each person opens into their days against their capacity. Only Retool's data counts.
 // A draft is never used to judge anyone. The quick look without a period is Cumplimiento.
 import { fetchRangeDeltas, fetchRecent, type Recent } from '../lib/desempeno/data';
 import type { DeltaMode } from '../lib/desempeno/deltas';
-import { periodRanges, type Cycle, type Period, type Range } from '../lib/desempeno/period';
+import { firstPeriod, periodChoice, type Cycle, type Range } from '../lib/desempeno/period';
 import { perWorkedDay, type DayCount } from '../lib/desempeno/stats';
 import { addSums, completionOf, sumOf, verdictOf, type Completion, type Sum } from '../lib/cumplimiento/stats';
 import { fetchHubConfig, type RoleRow } from '../lib/plan/inputs';
@@ -34,7 +34,7 @@ export async function renderDesempeno(root: HTMLElement): Promise<void> {
       root.innerHTML = '<div class="c-empty">No hay hubs activos.</div>';
       return;
     }
-    root.className = 'ic-stack';
+    root.className = 'ic-stack ic-col';
     root.innerHTML = `
       <div class="c-seg ic-seg-full ic-des-view" role="group" aria-label="Vista"><button type="button" data-view="hub">Un hub</button><button type="button" data-view="all">Comparar hubs</button></div>
       <label class="c-field ic-des-hub"><span class="c-label">Hub</span><select class="c-select c-select--sm">${hubOptions(hubs, first)}</select></label>
@@ -72,7 +72,7 @@ async function renderHub(box: HTMLElement, hub: HubRef): Promise<void> {
     if (!box.isConnected) return;
 
     const cycle: Cycle | null = head ? { start: head.cycle_start, weeks: head.cycle_weeks } : null;
-    const period: Period = { by: cycle && cycle.start < today ? 'ciclo' : 'fecha', weeks: [], dates: '7d', cal: null };
+    const period = firstPeriod(cycle, today);
     const view = { mode: 'money' as DeltaMode }; // stays while the period changes
     box.innerHTML = '<div class="ic-period" data-period></div><div class="ic-stack" data-cards></div>';
 
@@ -81,13 +81,13 @@ async function renderHub(box: HTMLElement, hub: HubRef): Promise<void> {
       cards.className = 'ic-stack';
       cards.innerHTML = SKELETON;
       box.querySelector('[data-cards]')!.replaceChildren(cards);
-      const asked = periodRanges(period, cycle, today);
-      if (!asked.length) return void (cards.innerHTML = '<div class="c-empty">Elige los días en el calendario.</div>');
+      const asked = [periodChoice(period, cycle, today).range];
       try {
         const recent = await fetchRecent(hub.hub_slug, roles.map((r) => r.role_key), cfg.workdays, today, asked);
         // Its own answer: without it, the rest of the screen still shows.
         const deltas = recent.ranges.length ? await fetchRangeDeltas(hub.hub_slug, recent.ranges).catch((e: Error) => e) : null;
         if (!cards.isConnected) return;
+        if (!recent.ranges.length) return void (cards.innerHTML = dataNote(recent, today, asked)); // only the note, not a table of zeros
         const done = tracking === null || tracking instanceof Error ? tracking : completionOf(tracking);
         cards.innerHTML = `
           ${dataNote(recent, today, asked)}

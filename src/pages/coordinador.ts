@@ -27,7 +27,7 @@ export function renderCoordinador(root: HTMLElement, hub: HubRef): void {
     <main class="c-page">
       ${header({ title: 'Coordinador', sub: hub.display_name, back: 'Mi día' })}
       <div class="ic-stack">
-        <div class="ic-stack ic-pb0 ic-comp-page" data-comp></div>
+        <div class="ic-stack ic-pb0 ic-col" data-comp></div>
         <nav class="c-list">${SCREENS.map(([name, label]) => navRow(label, `data-go="${name}"`)).join('')}</nav>
       </div>
     </main>`;

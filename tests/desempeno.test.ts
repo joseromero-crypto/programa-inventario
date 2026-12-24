@@ -1,7 +1,7 @@
 // Desempeño and the recommended capacity. Everything here is made up.
 import { describe, expect, it } from 'vitest';
 import { countDeltas, deltaLines, mergeDeltas, splitDeltas, topDeltas, type DeltaGroup, type DeltaRow } from '../src/lib/desempeno/deltas';
-import { monthGrid, periodChoice, periodRanges, tappedRange, toggleWeek, weekAt, type Period } from '../src/lib/desempeno/period';
+import { firstPeriod, monthGrid, periodChoice, type Period } from '../src/lib/desempeno/period';
 import { onlyRole, pooled, ranked, sumDays } from '../src/lib/desempeno/compare';
 import { confirmedPerDay, perWorkedDay, planStats, cutAtData } from '../src/lib/desempeno/stats';
 
@@ -59,34 +59,19 @@ describe('planned vs confirmed', () => {
   });
 });
 
-describe('period', () => {
-  const p = (o: Partial<Period>): Period => ({ by: 'ciclo', weeks: [], dates: '7d', cal: null, ...o });
-  const c = { start: '2030-01-07', weeks: 4 };
-  const t = '2030-01-23'; // Wednesday of week 3
-  it('the cycle or some of its weeks; weeks in a row are one stretch; never today or later', () => {
-    expect(periodRanges(p({}), c, t)).toEqual([{ from: '2030-01-07', to: '2030-01-22' }]);
-    expect(periodRanges(p({}), c, '2030-03-01')).toEqual([{ from: '2030-01-07', to: '2030-02-03' }]);
-    expect(periodRanges(p({ weeks: [2] }), c, t)).toEqual([{ from: '2030-01-14', to: '2030-01-20' }]);
-    expect(periodRanges(p({ weeks: [2, 1] }), c, t)).toEqual([{ from: '2030-01-07', to: '2030-01-20' }]);
-    expect(periodRanges(p({ weeks: [1, 3] }), c, t)).toEqual([{ from: '2030-01-07', to: '2030-01-13' }, { from: '2030-01-21', to: '2030-01-22' }]);
-    expect(periodRanges(p({ weeks: [4] }), c, t)).toEqual([]);
-    expect(periodRanges(p({}), null, t)).toEqual([]);
+describe('the period of Cumplimiento and Desempeño', () => {
+  const cycle = { start: '2026-12-07', weeks: 4 };
+  const at = (x: Partial<Period>) => periodChoice({ by: 'ciclo', week: null, dates: 'hoy', cal: null, ...x }, cycle, '2026-12-23');
+  it('is the cycle, one week or one day, also to come', () => {
+    expect(at({})).toEqual({ kind: 'ciclo', range: { from: '2026-12-07', to: '2027-01-03' } });
+    expect(at({ week: 3 })).toEqual({ kind: 'semana', range: { from: '2026-12-21', to: '2026-12-27' } });
+    expect(at({ by: 'fecha' })).toEqual({ kind: 'dia', range: { from: '2026-12-23', to: '2026-12-23' } });
+    expect(at({ by: 'fecha', dates: 'ayer' }).range.from).toBe('2026-12-22');
+    expect(at({ by: 'fecha', dates: 'cal', cal: '2026-12-30' }).range.from).toBe('2026-12-30');
   });
-  it('yesterday, 7 days or the calendar', () => {
-    expect(periodRanges(p({ by: 'fecha', dates: 'ayer' }), c, t)).toEqual([{ from: '2030-01-22', to: '2030-01-22' }]);
-    expect(periodRanges(p({ by: 'fecha' }), null, t)).toEqual([{ from: '2030-01-16', to: '2030-01-22' }]);
-    expect(periodRanges(p({ by: 'fecha', dates: 'cal', cal: { from: '2029-12-01', to: '2029-12-05' } }), c, t)).toEqual([{ from: '2029-12-01', to: '2029-12-05' }]);
-    expect(periodRanges(p({ by: 'fecha', dates: 'cal' }), c, t)).toEqual([]);
-  });
-  it('taps: weeks turn on and off, two days in any order', () => {
-    expect(toggleWeek([], 2, 3)).toEqual([2]);
-    expect(toggleWeek([2], 1, 3)).toEqual([1, 2]);
-    expect(toggleWeek([1, 2], 3, 3)).toEqual([]); // all = the whole cycle
-    expect(toggleWeek([2], 2, 3)).toEqual([]);
-    expect(toggleWeek([], 1, 1)).toEqual([1]);
-    expect(tappedRange('2030-01-09', '2030-01-08')).toEqual({ from: '2030-01-08', to: '2030-01-09' });
-    expect(tappedRange('2030-01-09', '2030-01-09')).toEqual({ from: '2030-01-09', to: '2030-01-09' });
-    expect(tappedRange('2029-09-01', '2030-01-09')).toBeNull();
+  it('opens on the current week, within the cycle; without one, on today', () => {
+    expect(['2026-12-01', '2026-12-07', '2026-12-23', '2027-02-01'].map((d) => firstPeriod(cycle, d).week)).toEqual([1, 1, 3, 4]);
+    expect(periodChoice(firstPeriod(null, '2026-12-23'), null, '2026-12-23').range).toEqual({ from: '2026-12-23', to: '2026-12-23' });
   });
   it('the calendar has whole weeks from Monday', () => {
     const g = monthGrid('2030-01-22');
@@ -158,20 +143,5 @@ describe('compare hubs', () => {
     });
     expect(out.map((x) => (x instanceof Error ? x.message : x))).toEqual([2, 4, 'no', 8, 10]);
     expect(most).toBe(2);
-  });
-});
-
-describe('the period of Cumplimiento', () => {
-  const cycle = { start: '2026-12-07', weeks: 4 };
-  const at = (x: Partial<Period>) => periodChoice({ by: 'ciclo', weeks: [], dates: 'hoy', cal: null, ...x }, cycle, '2026-12-23');
-  it('is the cycle, one week or one day', () => {
-    expect(at({})).toEqual({ kind: 'ciclo' });
-    expect(at({ weeks: [3] })).toEqual({ kind: 'semana', range: { from: '2026-12-21', to: '2026-12-27' } });
-    expect(at({ by: 'fecha' })).toEqual({ kind: 'dia', range: { from: '2026-12-23', to: '2026-12-23' } });
-    expect(at({ by: 'fecha', dates: 'ayer' })).toMatchObject({ range: { from: '2026-12-22' } });
-    expect(at({ by: 'fecha', dates: 'cal', cal: { from: '2026-12-30', to: '2026-12-30' } })).toMatchObject({ range: { from: '2026-12-30' } });
-  });
-  it('opens on the current week, within the cycle', () => {
-    expect(['2026-12-01', '2026-12-07', '2026-12-23', '2027-02-01'].map((d) => weekAt(cycle, d))).toEqual([1, 1, 3, 4]);
   });
 });

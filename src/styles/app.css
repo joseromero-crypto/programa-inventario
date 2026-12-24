@@ -371,7 +371,6 @@ button.ic-unit:hover{background:var(--c-surface-hover);border-color:var(--c-line
 .ic-cal-day,.ic-cal-nav{height:40px;border:none;background:transparent;color:var(--c-ink);font-size:14px;font-weight:600;cursor:pointer;border-radius:var(--r-pill)}
 .ic-cal-nav{width:40px;font-size:20px}
 .ic-cal-day:disabled,.ic-cal-nav:disabled{opacity:.3;cursor:default}
-.ic-cal-day.is-in{background:var(--c-surface);border-radius:0}
 .ic-cal-day.is-edge{background:var(--c-ink);color:var(--c-white)}
 
 /* Desempeño: Deltas */
@@ -401,11 +400,13 @@ button.ic-unit:hover{background:var(--c-surface-hover);border-color:var(--c-line
 
 /* Cumplimiento: Desempeño's filter and one table. A line is a name, Asignado and Progreso; it opens into the next level */
 .ic-pb0{padding-bottom:0}
-.ic-comp-page{width:100%;max-width:640px;margin-inline:auto}
+/* One centered column on wide screens: Cumplimiento and Desempeño */
+.ic-col{width:100%;max-width:640px;margin-inline:auto}
+.ic-col .ic-des-hub{max-width:none}
 .ic-comp{padding:var(--s-3) var(--s-4)}
 .ic-comp summary{cursor:pointer;list-style:none}
 .ic-comp summary::-webkit-details-marker{display:none}
-.ic-comp-line{display:grid;grid-template-columns:minmax(0,1fr) 68px 68px;gap:var(--s-2);align-items:center;min-height:56px;font-size:15px}
+.ic-comp-line{display:grid;grid-template-columns:minmax(0,1fr) 84px 84px;gap:10px;align-items:center;min-height:56px;font-size:15px}
 .ic-comp-line>:not(:first-child){text-align:right;white-space:nowrap}
 .ic-comp-line .is-met{color:var(--c-teal-dark)}
 .ic-comp .ic-comp-head{min-height:28px;font-size:12px;font-weight:600;color:var(--c-muted)}

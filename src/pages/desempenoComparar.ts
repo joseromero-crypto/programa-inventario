@@ -3,7 +3,7 @@
 import { onlyRole, pooled, ranked, sumDays } from '../lib/desempeno/compare';
 import { fetchCoverage, fetchRangeDeltas, fetchRecent, type Coverage, type Recent } from '../lib/desempeno/data';
 import { countDeltas, deltaLines, mergeDeltas, splitDeltas, type DeltaLine, type DeltaMode, type Deltas } from '../lib/desempeno/deltas';
-import { periodRanges, type Cycle, type Period, type Range } from '../lib/desempeno/period';
+import { firstPeriod, periodChoice, type Cycle, type Range } from '../lib/desempeno/period';
 import { perWorkedDay, planStats, type PlanStats } from '../lib/desempeno/stats';
 import { fetchHubConfig, type RoleRow } from '../lib/plan/inputs';
 import { fetchActivePlanHead, fetchPlan, type PlanRow } from '../lib/plan/store';
@@ -35,7 +35,7 @@ export async function renderCompare(box: HTMLElement, hubs: HubRef[]): Promise<v
     const heads = bases.flatMap((b) => b.head ?? []);
     const cycle: Cycle | null = heads[0] && heads.every((h) => h.cycle_start === heads[0]!.cycle_start && h.cycle_weeks === heads[0]!.cycle_weeks)
       ? { start: heads[0].cycle_start, weeks: heads[0].cycle_weeks } : null;
-    const period: Period = { by: cycle && cycle.start < today ? 'ciclo' : 'fecha', weeks: [], dates: '7d', cal: null };
+    const period = firstPeriod(cycle, today);
     const labels = new Map(bases.flatMap((b) => b.roles.filter((r) => r.active).map((r) => [r.role_key as string, r.label] as const)));
     const view = { role: '', mode: 'money' as DeltaMode, line: 'all' as DeltaLine['key'] };
     let asked: Range[] = [];
@@ -70,10 +70,9 @@ export async function renderCompare(box: HTMLElement, hubs: HubRef[]): Promise<v
       void drawRacks();
     };
     const load = async () => {
-      const mine = periodRanges(period, cycle, today);
+      const mine = [periodChoice(period, cycle, today).range];
       asked = mine;
       data = null;
-      if (!mine.length) return void (cards.innerHTML = '<div class="c-empty">Elige los días en el calendario.</div>');
       cards.innerHTML = SKELETON;
       const got = await pooled(bases, AT_ONCE, async (b): Promise<HubData> => {
         const recent = await fetchRecent(b.hub.hub_slug, [...b.roles.map((r) => r.role_key as string), 'extra'], b.workdays, today, mine);
