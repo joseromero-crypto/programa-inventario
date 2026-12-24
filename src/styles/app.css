@@ -401,7 +401,7 @@ button.ic-unit:hover{background:var(--c-surface-hover);border-color:var(--c-line
 
 /* Cumplimiento: Desempeño's filter and one table. A line is a name, Asignado and Progreso; it opens into the next level */
 .ic-pb0{padding-bottom:0}
-.ic-comp-page{max-width:640px}
+.ic-comp-page{width:100%;max-width:640px;margin-inline:auto}
 .ic-comp{padding:var(--s-3) var(--s-4)}
 .ic-comp summary{cursor:pointer;list-style:none}
 .ic-comp summary::-webkit-details-marker{display:none}
