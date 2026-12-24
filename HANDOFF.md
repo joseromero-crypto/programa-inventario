@@ -14,7 +14,8 @@ Without its PIN a coordinator can't open Plan, Seguimiento or the Guía; the adm
 - **Asked by Jose:** less noise; completion counted in products, per person, by day, week and cycle, before deltas; auxiliars only see Mi día.
 - **Cumplimiento** (`src/pages/cumplimiento.ts`, rules in `src/lib/cumplimiento/stats.ts`): Administración opens on it, and it is the top of Coordinador.
   Third version (Jose, 2026-12-23): two columns, **Asignado** (always 100%, the whole period, days to come included) and **Progreso** (done of that whole, so it
-  only reaches 100% when the week or cycle ends), each in % and count. One filter: Ciclo, Semana (opens on the current one) or Día (opens on today). A day whose
+  only reaches 100% when the week or cycle ends), each in % and count. The filter is Desempeño's (`mountPeriod`, `single`): Por ciclo (opens on the current week, one at a time)
+  or Por fecha (Hoy, Ayer, or one day in the calendar, also days to come). A day whose
   data hasn't arrived shows only Asignado. Teal = 80% (`done_ratio`) or more of the whole period. A hub opens into its people and one line of deltas (absolute, in
   money); a person into weeks, days and racks, and everything they confirmed. Products done ahead of their day, same week, already count. Coordinador starts at its people.
   - Assigned = `positiveEst` of their racks; done = `byRole` up to the late window. Same rule as `planStats`, checked equal for the 7 hubs; confirmed per day equals `ic_coverage`.

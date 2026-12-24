@@ -399,13 +399,9 @@ button.ic-unit:hover{background:var(--c-surface-hover);border-color:var(--c-line
 .ic-block{display:block}
 .ic-right{text-align:right}
 
-/* Cumplimiento: a filter and one table. A line is a name, Asignado and Progreso; it opens into the next level */
+/* Cumplimiento: Desempeño's filter and one table. A line is a name, Asignado and Progreso; it opens into the next level */
 .ic-pb0{padding-bottom:0}
 .ic-comp-page{max-width:640px}
-.ic-comp-filter{display:flex;gap:var(--s-2);align-items:center}
-.ic-comp-filter .c-select{flex:0 1 180px;min-width:0;width:auto}
-.ic-comp-filter .c-select[hidden]{display:none}
-@media (max-width:420px){.ic-comp-filter .c-seg button{padding:0 10px}.ic-comp-filter .c-select{flex:1 1 0;padding-left:12px;font-size:14px}}
 .ic-comp{padding:var(--s-3) var(--s-4)}
 .ic-comp summary{cursor:pointer;list-style:none}
 .ic-comp summary::-webkit-details-marker{display:none}

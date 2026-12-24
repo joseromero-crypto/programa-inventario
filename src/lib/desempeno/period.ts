@@ -1,12 +1,13 @@
 // The dates Desempeño looks at: weeks of the cycle, or plain dates. Pure, tested. Always past days: today's file arrives tomorrow.
+// Cumplimiento uses the same filter with one week or one day at a time, and also today and the days to come (periodChoice).
 import { addDays, daysBetween, mondayOf } from '../time';
 
 export const MAX_DAYS = 70; // the database's limit per question
 
 export interface Range { from: string; to: string }
 export interface Cycle { start: string; weeks: number }
-/** by 'ciclo': the weeks chosen, none = all of it. by 'fecha': yesterday, the last 7 days, or the dates tapped in the calendar. */
-export interface Period { by: 'ciclo' | 'fecha'; weeks: number[]; dates: 'ayer' | '7d' | 'cal'; cal: Range | null }
+/** by 'ciclo': the weeks chosen, none = all of it. by 'fecha': yesterday, the last 7 days, or the dates tapped in the calendar ('hoy' only in Cumplimiento). */
+export interface Period { by: 'ciclo' | 'fecha'; weeks: number[]; dates: 'hoy' | 'ayer' | '7d' | 'cal'; cal: Range | null }
 
 export const weekRange = (c: Cycle, week: number): Range => ({ from: addDays(c.start, (week - 1) * 7), to: addDays(c.start, week * 7 - 1) });
 export const weekStarted = (c: Cycle, week: number, today: string) => weekRange(c, week).from < today;
@@ -25,9 +26,21 @@ export function periodRanges(p: Period, cycle: Cycle | null, today: string): Ran
       else out.push(r);
     }
   } else if (p.dates === 'cal') out = p.cal ? [p.cal] : [];
+  else if (p.dates === 'hoy') out = [];
   else out = [{ from: p.dates === 'ayer' ? yesterday : addDays(today, -7), to: yesterday }];
   return out.filter((r) => r.from <= yesterday).map((r) => ({ from: r.from, to: r.to < yesterday ? r.to : yesterday }));
 }
+
+/** What Cumplimiento shows: the whole cycle, one week or one day. */
+export type Choice = { kind: 'ciclo' } | { kind: 'semana' | 'dia'; range: Range };
+export function periodChoice(p: Period, cycle: Cycle | null, today: string): Choice {
+  if (p.by === 'ciclo' && cycle) return p.weeks.length ? { kind: 'semana', range: weekRange(cycle, p.weeks[0]!) } : { kind: 'ciclo' };
+  const day = p.dates === 'cal' && p.cal ? p.cal.from : p.dates === 'ayer' ? addDays(today, -1) : today;
+  return { kind: 'dia', range: { from: day, to: day } };
+}
+
+/** The week of the cycle a day falls in; before or after the cycle, its first or last one. */
+export const weekAt = (c: Cycle, ymd: string) => Math.min(c.weeks, Math.max(1, Math.floor(daysBetween(c.start, ymd) / 7) + 1));
 
 /** Tapping a week turns it on or off; all of them, or none, is the whole cycle. */
 export function toggleWeek(weeks: number[], w: number, started: number): number[] {
