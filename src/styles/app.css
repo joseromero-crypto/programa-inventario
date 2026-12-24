@@ -399,13 +399,17 @@ button.ic-unit:hover{background:var(--c-surface-hover);border-color:var(--c-line
 .ic-block{display:block}
 .ic-right{text-align:right}
 
-/* Cumplimiento: one table. A line is a name and three numbers; it opens into the next level */
+/* Cumplimiento: a filter and one table. A line is a name, Asignado and Progreso; it opens into the next level */
 .ic-pb0{padding-bottom:0}
 .ic-comp-page{max-width:640px}
+.ic-comp-filter{display:flex;gap:var(--s-2);align-items:center}
+.ic-comp-filter .c-select{flex:0 1 180px;min-width:0;width:auto}
+.ic-comp-filter .c-select[hidden]{display:none}
+@media (max-width:420px){.ic-comp-filter .c-seg button{padding:0 10px}.ic-comp-filter .c-select{flex:1 1 0;padding-left:12px;font-size:14px}}
 .ic-comp{padding:var(--s-3) var(--s-4)}
 .ic-comp summary{cursor:pointer;list-style:none}
 .ic-comp summary::-webkit-details-marker{display:none}
-.ic-comp-line{display:grid;grid-template-columns:minmax(0,1fr) repeat(3,54px);gap:6px;align-items:center;min-height:56px;font-size:15px}
+.ic-comp-line{display:grid;grid-template-columns:minmax(0,1fr) 68px 68px;gap:var(--s-2);align-items:center;min-height:56px;font-size:15px}
 .ic-comp-line>:not(:first-child){text-align:right;white-space:nowrap}
 .ic-comp-line .is-met{color:var(--c-teal-dark)}
 .ic-comp .ic-comp-head{min-height:28px;font-size:12px;font-weight:600;color:var(--c-muted)}
@@ -413,12 +417,9 @@ button.ic-unit:hover{background:var(--c-surface-hover);border-color:var(--c-line
 .ic-comp-in{margin-bottom:var(--s-3);padding-left:var(--s-3);border-left:2px solid var(--c-line)}
 .ic-comp-in>.ic-comp-row:first-child{border-top:none}
 .ic-comp-in .ic-comp-line,.ic-comp-row.ic-muted .ic-comp-line{font-size:14px;min-height:48px}
-.ic-comp-row.ic-muted .ic-comp-line>:not(:first-child){font-size:12px}
-.ic-comp-days{padding:var(--s-2) 14px;margin-bottom:var(--s-3);border-radius:var(--r-md);background:var(--c-white)}
-.ic-comp-day{display:grid;grid-template-columns:minmax(0,1fr) 96px 44px;gap:var(--s-2);align-items:center;min-height:36px;font-size:14px}
-.ic-comp-day>:not(:first-child){text-align:right;white-space:nowrap}
-.ic-comp-link{text-decoration:underline;text-decoration-color:var(--c-faint);text-underline-offset:3px}
-.ic-comp-days .ic-prods{padding-left:var(--s-3);margin-bottom:var(--s-2);border-left:2px solid var(--c-line)}
+.ic-comp-row.ic-muted .ic-comp-line{grid-template-columns:minmax(0,1fr) 0 auto}
+.ic-comp .ic-prods{padding-left:var(--s-3);margin-bottom:var(--s-2);border-left:2px solid var(--c-line)}
+.ic-comp-in>.ic-prods{padding-left:0;border-left:none}
 
 /* A section folded to one line */
 .ic-fold>summary{display:flex;align-items:center;justify-content:space-between;gap:var(--s-3);min-height:28px;cursor:pointer;list-style:none;font-size:16px}

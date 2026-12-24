@@ -47,19 +47,26 @@ describe('cumplimiento', () => {
     const c = run(on('2026-12-09', S('c', 14)));
     expect(aux(c).days.slice(1, 3).map((d) => d.done)).toEqual([10, 4]);
   });
-  it('adds up days, the week of the last day with racks and the cycle', () => {
+  it('adds up a week and the cycle, from the days with data', () => {
     const c = run([...on('2026-12-08', S('a', 10)), ...on('2026-12-15', S('a', 4)), ...on('2026-12-15', S('b', 9), 1)]);
-    expect([c.day, c.week]).toEqual(['2026-12-15', { from: '2026-12-14', to: '2026-12-20' }]);
-    expect(sumOf(aux(c).days, c.week!)).toEqual({ confirmed: 4, assigned: 10, done: 4 });
+    const week = { from: '2026-12-14', to: '2026-12-20' };
+    expect(sumOf(aux(c).days, week)).toEqual({ confirmed: 4, assigned: 10, done: 4 });
     expect(sumOf(aux(c).days)).toEqual({ confirmed: 14, assigned: 40, done: 14 });
     expect(aux(c).cycleAssigned).toBe(50);
-    expect(addSums(c.people.map((p) => sumOf(p.days, c.week!)))).toEqual({ confirmed: 13, assigned: 20, done: 13 });
+    expect(addSums(c.people.map((p) => sumOf(p.days, week)))).toEqual({ confirmed: 13, assigned: 20, done: 13 });
     expect(c.people.map((p) => p.role)).toEqual(['aux_inv', 'lider_am']); // Calidad has nothing to show
   });
   it('leaves out days without data, and takes today once its file is loaded', () => {
-    expect(run([], null)).toMatchObject({ day: null, week: null });
-    expect(run([], '2026-12-21', '2026-12-22').day).toBe('2026-12-15');
-    expect(run([], '2026-12-22', '2026-12-22').day).toBe('2026-12-22');
+    const last = (through: string | null, today: string) => { const c = run([], through, today); return [c.through, aux(c).days.at(-1)?.day]; };
+    expect(last(null, '2026-12-22')).toEqual([null, undefined]);
+    expect(last('2026-12-21', '2026-12-22')).toEqual(['2026-12-21', '2026-12-15']);
+    expect(last('2026-12-22', '2026-12-22')).toEqual(['2026-12-22', '2026-12-22']);
+  });
+  it('compares what is done with the whole week and the whole cycle, also the days to come', () => {
+    const c = run([...on('2026-12-08', S('a', 10)), ...on('2026-12-08', S('c', 5))], '2026-12-08', '2026-12-09');
+    expect(sumOf(aux(c).planned, { from: '2026-12-07', to: '2026-12-13' })).toEqual({ confirmed: 15, assigned: 30, done: 15 }); // 5 ahead of their day
+    expect(sumOf(aux(c).planned)).toMatchObject({ assigned: 50, done: 15 });
+    expect(sumOf(aux(c).days)).toMatchObject({ assigned: 10, done: 10 });
   });
   it('judges with the goal of the hub', () => {
     expect([verdictOf({ assigned: 10, done: 8 }, 0.8), verdictOf({ assigned: 10, done: 7 }, 0.8), verdictOf({ assigned: 0, done: 0 }, 0.8)]).toEqual(['met', 'short', 'none']);

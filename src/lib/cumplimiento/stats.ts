@@ -4,7 +4,9 @@
 //   done / assigned  of the products expected with stock on the racks the plan gave them that day, how many they confirmed
 //            themselves, from the Monday of that week up to the late window. Zeros don't count here, as in Seguimiento.
 // Weeks and the cycle are the sum of their days, so a product confirmed on two days counts twice in `confirmed`.
-// Only days the data covers are added: a day without its file is never a miss. The bloque extra is left out, as in Desempeño.
+// `days` has only the days the data covers: a day without its file is never a miss. `planned` has the whole cycle, to compare
+// what is done so far with all that was assigned; products done ahead of their day (same week) already count there.
+// The bloque extra is left out, as in Desempeño.
 import type { Tracking } from '../seguimiento/data';
 import { addDays } from '../time';
 
@@ -25,14 +27,15 @@ export interface PersonLine {
   label: string;
   /** Days with data that had racks or confirmations, in order. */
   days: DayLine[];
+  /** Every day of the cycle that has racks or confirmations, also those to come. */
+  planned: DayLine[];
   /** Products assigned in the whole cycle, past and to come. */
   cycleAssigned: number;
 }
 
 export interface Completion {
-  /** The latest day with data on which someone had racks. null = none yet. */
-  day: string | null;
-  week: { from: string; to: string } | null;
+  /** The last day the data covers, never after today. null = no data yet. */
+  through: string | null;
   cycle: { from: string; to: string };
   people: PersonLine[];
   /** Coordinators' and other logins' confirmations: they have no racks of their own. */
@@ -70,14 +73,13 @@ export function completionOf(t: Pick<Tracking, 'plan' | 'roles' | 'who' | 'visit
     const n = left.get(partOf(v))!;
     const done = Math.min(n, v.unit.positiveEst);
     left.set(partOf(v), n - done);
-    if (!covered(day)) continue;
     const k = `${role}|${day}`;
     (racks.get(k) ?? racks.set(k, []).get(k)!).push({ key: v.unit.unitKey, assigned: v.unit.positiveEst, done, byOther: v.result.status === 'other' });
   }
 
   const lines = (role: string): DayLine[] => {
     const out: DayLine[] = [];
-    for (let d = start; covered(d); d = addDays(d, 1)) {
+    for (let d = start; d <= t.cycleEnd; d = addDays(d, 1)) {
       const list = racks.get(`${role}|${d}`) ?? [];
       const confirmed = seen.get(`${role}|${d}`)?.size ?? 0;
       if (list.length || confirmed) out.push({ day: d, confirmed, assigned: list.reduce((n, r) => n + r.assigned, 0), done: list.reduce((n, r) => n + r.done, 0), racks: list });
@@ -85,13 +87,12 @@ export function completionOf(t: Pick<Tracking, 'plan' | 'roles' | 'who' | 'visit
     return out;
   };
 
-  const people = t.roles.map((r): PersonLine => ({ role: r.role_key, label: r.label, days: lines(r.role_key), cycleAssigned: Math.round(cycleAssigned.get(r.role_key) ?? 0) }))
-    .filter((p) => p.cycleAssigned > 0 || p.days.length > 0);
-  const day = people.flatMap((p) => p.days.filter((d) => d.racks.length).map((d) => d.day)).sort().pop() ?? null;
-  const weekStart = day === null ? null : addDays(start, Math.floor((Date.parse(`${day}T12:00:00Z`) - Date.parse(`${start}T12:00:00Z`)) / 604_800_000) * 7);
+  const people = t.roles.map((r): PersonLine => {
+    const planned = lines(r.role_key);
+    return { role: r.role_key, label: r.label, days: planned.filter((d) => covered(d.day)), planned, cycleAssigned: Math.round(cycleAssigned.get(r.role_key) ?? 0) };
+  }).filter((p) => p.cycleAssigned > 0 || p.days.length > 0);
   return {
-    day,
-    week: weekStart === null ? null : { from: weekStart, to: addDays(weekStart, 6) },
+    through: through === '' ? null : through,
     cycle: { from: start, to: t.cycleEnd },
     people,
     others: lines('extra'),

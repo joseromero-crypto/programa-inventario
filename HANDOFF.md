@@ -13,12 +13,12 @@ Only screens; no migration or deploy. **Left for Jose:** create each hub's PIN (
 Without its PIN a coordinator can't open Plan, Seguimiento or the Guía; the admin PIN opens any hub.
 - **Asked by Jose:** less noise; completion counted in products, per person, by day, week and cycle, before deltas; auxiliars only see Mi día.
 - **Cumplimiento** (`src/pages/cumplimiento.ts`, rules in `src/lib/cumplimiento/stats.ts`): Administración opens on it, and it is the top of Coordinador.
-  Second version, same day: Jose found the first one (a card per hub, about 30 numbers each) overwhelming. Now it is one table: a line per hub with three
-  percentages (of the products assigned, how many the assigned people confirmed: last day with data, week, cycle) and "1 de 2 cumplieron". Teal = 80% (`done_ratio`)
-  or more. The day is named only when it isn't yesterday. A hub opens into its people ("77 de 80") and one line of deltas, absolute, in money; a person into their
-  days, with everything they confirmed next to their task; a day into the racks left short. Coordinador starts at its people. Coordinators' own confirmations are only in Desempeño.
+  Third version (Jose, 2026-12-23): two columns, **Asignado** (always 100%, the whole period, days to come included) and **Progreso** (done of that whole, so it
+  only reaches 100% when the week or cycle ends), each in % and count. One filter: Ciclo, Semana (opens on the current one) or Día (opens on today). A day whose
+  data hasn't arrived shows only Asignado. Teal = 80% (`done_ratio`) or more of the whole period. A hub opens into its people and one line of deltas (absolute, in
+  money); a person into weeks, days and racks, and everything they confirmed. Products done ahead of their day, same week, already count. Coordinador starts at its people.
   - Assigned = `positiveEst` of their racks; done = `byRole` up to the late window. Same rule as `planStats`, checked equal for the 7 hubs; confirmed per day equals `ic_coverage`.
-  - Weeks and the cycle add up their days. Only days with data count; the bloque extra doesn't.
+  - Weeks and the cycle add up their days (`PersonLine.planned`; `days` has only those with data, for Desempeño). The bloque extra doesn't count.
   - Yesterday shows after the 7:30 task. The same day shows only if its file is loaded that evening (Archivos).
 - **A hub opens on Mi día**: person, today, no other filter (`hubHome.ts` is gone). Pendientes, "¿Nada que hacer?" and the flagged products are folded. Rack tags
   are gone. The products shown per rack are the expected with stock, the same count Cumplimiento uses. A phone left open overnight starts over on the new day.
