@@ -1,7 +1,7 @@
 // Layer 3: the monthly rotation (hub-rules 3, spec 4.5). Full coverage once per cycle.
 //  physical:   the remaining locations in walking order are cut into one contiguous section per role,
-//              sized to what each role has left. A section is cut into one run per week, and the runs with
-//              more products pending from the last cycle go first; inside a week it is walked day after day.
+//              sized to what each role has left. A section is cut into weeks and then into days, always in
+//              walking order. Nothing carries over from the last cycle (Jose): every cycle starts clean.
 //  tier_order: locations ranked by the average tier of their SKUs, cut into cycle_weeks groups of
 //              equal load (best sellers first); inside each week, back to physical order.
 // Carnes locations always go to aux_inv. Units are never split.
@@ -33,7 +33,7 @@ function sectionOrder(roles: RoleKey[]): RoleKey[] {
  * Share `seq` (physical order) among roles as contiguous sections, then lay each role's section
  * over its slots in day order, proportional to each slot's free capacity.
  */
-function distribute(seq: Unit[], slots: Slot[], roles: RoleKey[], cmp: (a: Unit, b: Unit) => number, pending: ReadonlySet<string> = new Set()): Section[] {
+function distribute(seq: Unit[], slots: Slot[], roles: RoleKey[], cmp: (a: Unit, b: Unit) => number): Section[] {
   const order = sectionOrder(roles.filter((r) => slots.some((s) => s.role === r)));
   if (order.length === 0) return [];
   const hasAux = order.includes('aux_inv');
@@ -53,18 +53,16 @@ function distribute(seq: Unit[], slots: Slot[], roles: RoleKey[], cmp: (a: Unit,
     const roleSlots = slots.filter((s) => s.role === role);
     const weeks = [...new Set(roleSlots.map((s) => s.week))].map((w) => roleSlots.filter((s) => s.week === w));
     const runs = cutInto(units, loadOf, shares(weeks.map((ss) => sum(ss.map(free)))));
-    const owed = runs.map((r) => sum(r.map((u) => u.skus.filter((k) => k.sku !== null && k.positive > 0 && pending.has(k.sku)).length)));
-    const turn = runs.map((_, i) => i).sort((a, b) => owed[b]! - owed[a]! || a - b);
     weeks.forEach((ss, w) => {
-      cutInto(runs[turn[w]!]!, loadOf, shares(ss.map(free))).forEach((part, j) => part.forEach((u) => addItem(ss[j]!, u, 'rotation')));
+      cutInto(runs[w]!, loadOf, shares(ss.map(free))).forEach((part, j) => part.forEach((u) => addItem(ss[j]!, u, 'rotation')));
     });
     return { role, units, first: run[0]?.key ?? null, last: run[run.length - 1]?.key ?? null, carnes: role === 'aux_inv' ? forced.length : 0 };
   });
 }
 
 /** physical mode. `seq` in walking order; `slots` = the whole cycle (non-extra), in day order. */
-export function rotatePhysical(seq: Unit[], slots: Slot[], roles: RoleKey[], cmp: (a: Unit, b: Unit) => number, pending?: ReadonlySet<string>): Section[] {
-  return distribute(seq, slots, roles, cmp, pending);
+export function rotatePhysical(seq: Unit[], slots: Slot[], roles: RoleKey[], cmp: (a: Unit, b: Unit) => number): Section[] {
+  return distribute(seq, slots, roles, cmp);
 }
 
 /** Average counted tier (1–8, tier 0 excluded) of a unit's SKUs; null when none has a tier. */

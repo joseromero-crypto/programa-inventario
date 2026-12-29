@@ -27,7 +27,7 @@ tagged by layer, notes), exceptions, and the load report (with Spanish messages 
 | `layers/priority.ts` | Layer 1: rules → SKUs → ranked whole racks → priority days, and the "muy separados" alert |
 | `layers/coldRoom.ts` | The cold room in two halves, every week |
 | `layers/freezers.ts` | Layer 2: two halves balanced on kg and pz SKUs; A on odd global weeks |
-| `layers/rotation.ts` | Layer 3: `physical` sections per role (the week with most `pending` first), or `tier_order` weeks |
+| `layers/rotation.ts` | Layer 3: `physical` sections per role, or `tier_order` weeks |
 | `layers/highRotation.ts` | Layer 4: tier 1, 2, … 5.1, 5.2 … shelves with spare capacity only |
 | `report.ts` | Load report, leftover message, load vs the capacity guide, shorter-cycle hint |
 | `catalogue.ts` | Products with a day in the cycle, and why the others have none |

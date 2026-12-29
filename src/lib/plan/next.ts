@@ -1,8 +1,7 @@
-// The next cycle: when it starts, what it carries over from the one that ends, and what the morning script does each
-// day (scripts/registros.mjs ciclo). The rules are pure (tested); buildDraft does the reads.
+// The next cycle: when it starts and what the morning script does each day (scripts/registros.mjs ciclo). Nothing carries
+// over from the cycle that ends (Jose, 2026-12-29). The rules are pure (tested); buildDraft does the reads.
 import { generate } from '../../generator';
 import type { Plan } from '../../generator/types';
-import { fetchConf } from '../seguimiento/data';
 import { addDays, daysBetween, mondayOf } from '../time';
 import type { DraftPayload } from '../../../supabase/functions/_shared/plan_admin';
 import { loadGeneratorInput } from './inputs';
@@ -13,8 +12,6 @@ type Head = Pick<PlanRow, 'cycle_start' | 'cycle_weeks'>;
 
 /** Days before the cycle's last day (a Sunday) in which its next plan is prepared: from Friday on. */
 const PREPARE = 2;
-/** The confirmations' RPC answers 70 days at most. */
-const LOOK_BACK = 69;
 
 export const lastDayOf = (h: Head) => addDays(h.cycle_start, h.cycle_weeks * 7 - 1);
 
@@ -44,12 +41,6 @@ export function cycleStep(active: Head | null, draft: (Head & { params: Record<s
   return ready || isEdit ? 'wait' : 'prepare';
 }
 
-/** Products with stock that nobody confirmed since the cycle began. */
-export function pendingSkus(stock: Record<string, number>, rows: readonly (readonly [string, ...unknown[]])[]): string[] {
-  const seen = new Set(rows.map((r) => r[0]));
-  return Object.keys(stock).filter((sku) => stock[sku]! > 0 && !seen.has(sku)).sort();
-}
-
 /** Least share of the products with stock a plan has to visit. In the 7 hubs it was 0.94 or more (2026-12-29). */
 const MIN_COVERED = 0.85;
 
@@ -65,18 +56,14 @@ export function planProblem(plan: Pick<Plan, 'units' | 'slots'>, stock: Record<s
 
 /** Generates the hub's next plan from today's sorting, stock and configuration. Saves nothing. */
 export async function buildDraft(hubSlug: string, active: Head | null, today: string): Promise<{ payload: DraftPayload; problem: string }> {
-  const back = addDays(today, -LOOK_BACK);
-  const from = active && active.cycle_start > back ? active.cycle_start : back;
-  const [loaded, conf] = await Promise.all([loadGeneratorInput(hubSlug), active && active.cycle_start <= today ? fetchConf(hubSlug, from, today) : null]);
+  const loaded = await loadGeneratorInput(hubSlug);
   if (loaded.counts.sorting === 0 || loaded.counts.products === 0) throw new Error('El hub no tiene sorting o Masterview: no se puede generar el plan.');
-  const pending = conf ? pendingSkus(loaded.input.stock, conf.rows) : [];
-  const plan = generate({ ...loaded.input, cycleStart: nextStart(active, today), pending });
+  const plan = generate({ ...loaded.input, cycleStart: nextStart(active, today) });
   const payload = toDraftPayload(plan, loaded.input.hub.walkingOrder, {
     sorting_updated_at: loaded.sortingVersion,
     anchor_monday: loaded.input.anchorMonday,
     sizing_basis: loaded.input.hub.sizingBasis,
     counts: loaded.counts,
-    pending: pending.length,
   });
   return { payload, problem: planProblem(plan, loaded.input.stock) };
 }

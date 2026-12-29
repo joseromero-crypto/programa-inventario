@@ -107,8 +107,6 @@ export interface GeneratorInput {
   anchorMonday: string; // global week 1, 'YYYY-MM-DD'
   /** The hub's priority list. Absent or empty = no weekly priority racks. */
   priority?: PriorityInput | null;
-  /** SKUs with stock nobody confirmed in the cycle that ends: their part of the rotation goes first. */
-  pending?: readonly string[];
 }
 
 // ───────────── tiers ─────────────

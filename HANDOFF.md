@@ -17,12 +17,14 @@ scheduled task's prompt (its list of allowed commands). Then Jose pushes. Withou
   day the computer is on) it is activated. A draft that already starts after the cycle is never regenerated. An unpublished edit of the active plan waits until Sunday, then
   it is replaced. Older drafts are replaced (Contry's of Nov 11). `ciclo --ver` only looks. The database checks the dates again (0025).
 - **Stops** if the plan visits under 85% of the products with stock (a sorting uploaded with a filter): `planProblem`.
-- **Generator v2.2.0:** days and weeks cut as evenly as whole racks allow (`cut.ts`, least squares); each person's most pending week of the last cycle goes first (`pending`);
+- **Generator v2.2.0:** days and weeks cut as evenly as whole racks allow (`cut.ts`, least squares). **Nothing carries over from the last cycle** (Jose: once a cycle is over we move on);
   3 or more frozen products on a code with no freezer type get a stop, "NESTLE (congelados)" (`frozenStops`, generated plans only: cycle 1's results don't change).
 - **Capacities (0025):** cycle 1's programs per person and weekday instead of the 48-a-day guesses; the morning lead has no Monday. aux_inv keeps 140 (Contry 175) on the priority days.
 - **Plan › Generar borrador** in a cycle's last week now makes the next cycle's plan, not the current week's.
-- **Cycle 1 vs 2**, data of Dec 28, products with stock: visited 3,408→3,533 Contry, 3,370→3,624 Cumbres, 3,563→3,649 Guadalupe, 3,616→3,643 San Nicolás, 3,450→3,557 Avícola,
-  3,045→3,066 Condesa, 2,684→2,957 Zapopan. Lost: 2 in Condesa. Known: Cumbres, San Nicolás and Avícola leads get more; in Condesa and Zapopan racks over 90 products leave some days of a lead empty.
+- **Cycle 1 vs 2**, products with stock on a planned rack: 3,418→3,543 Contry, 3,371→3,625 Cumbres, 3,563→3,649 Guadalupe, 3,616→3,643 San Nicolás, 3,462→3,569 Avícola,
+  3,052→3,066 Condesa, 2,689→2,973 Zapopan. The difference is almost all products that today's sorting puts on racks, or levels, the sheets didn't list (Contry P-4, P-5, M-8;
+  Cumbres A-0, J-6, G-4; Zapopan M and J). The rest of the stock is mostly FyV (105-125 per hub, daily, Calidad), sin estante (confirmed with the aisle) and no usable position.
+  Known: Cumbres, San Nicolás and Avícola leads get more; in Condesa and Zapopan racks over 90 products leave some days of a lead empty.
 - Checked: tests, build, the 7 plans generated without saving, and the screens on Jan 3 and 4 with changed answers in the browser tab. The real save and start haven't run.
 
 ## 2026-12-29 — The morning task also reads Registro de recepción (for mh-recibo)

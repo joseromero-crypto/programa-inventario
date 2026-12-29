@@ -117,7 +117,7 @@ export function generate(input: GeneratorInput): Plan {
   const seq = candidates.filter((u) => !inHigh.has(u.key));
   let sections: Section[] = [];
   if (hub.rotationMode === 'tier_order') rotateTierOrder(seq, planSlots, roleKeys, W, cmp);
-  else sections = rotatePhysical(seq, planSlots, roleKeys, cmp, new Set(input.pending));
+  else sections = rotatePhysical(seq, planSlots, roleKeys, cmp);
 
   const report = buildReport({ hub, roles, slots, units, exceptions: norm.exceptions, matching: norm.matching, specialCodes: norm.specialCodes, weekly: [...route, ...cold], priority: priorityReport(priority), catalogue: catalogueReport(norm, slots), freezers, high, spare, candidates, sections });
 
