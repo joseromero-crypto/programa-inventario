@@ -18,3 +18,7 @@ verify_jwt = false
 # Histórico: only the morning script, with x-ingest-secret.
 [functions.ic-history]
 verify_jwt = false
+
+# The next cycle: only the morning script, with x-ingest-secret.
+[functions.ic-cycle]
+verify_jwt = false

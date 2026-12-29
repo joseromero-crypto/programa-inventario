@@ -8,6 +8,23 @@ The sorting isn't final. Build the skeleton: the app must work from whatever dat
 coverage table and suggested move in these notes and in the spec is provisional: don't design for it, report it or ask Jose to act on it.
 He will say when the data is correct; drafts are generated then.
 
+## 2026-12-29 — Cycle 2 comes from the generator, and cycles start by themselves
+**Asked by Jose:** an automatic next cycle, generated (not cycle 1 repeated) and better than cycle 1. Generating with today's sorting is his decision.
+**NOT live yet.** Before Friday Jan 1, with his yes: apply migration 0025, deploy `ic-cycle`, and add the step below to `docs/registro-diario-tarea.md` and to the
+scheduled task's prompt (its list of allowed commands). Then Jose pushes. Without it nothing starts on Jan 4 and Mi día is empty.
+> After step 6, even if a file failed: run `node scripts/registros.mjs ciclo`. "CICLO FALLÓ" = a failure, with the script's message in the Slack text.
+- **When** (`cycleStep`, `src/lib/plan/next.ts`): from the Friday before the end the plan is saved as a draft, so it can be checked and moved in Plan; on Sunday (or the first
+  day the computer is on) it is activated. A draft that already starts after the cycle is never regenerated. An unpublished edit of the active plan waits until Sunday, then
+  it is replaced. Older drafts are replaced (Contry's of Nov 11). `ciclo --ver` only looks. The database checks the dates again (0025).
+- **Stops** if the plan visits under 85% of the products with stock (a sorting uploaded with a filter): `planProblem`.
+- **Generator v2.2.0:** days and weeks cut as evenly as whole racks allow (`cut.ts`, least squares); each person's most pending week of the last cycle goes first (`pending`);
+  3 or more frozen products on a code with no freezer type get a stop, "NESTLE (congelados)" (`frozenStops`, generated plans only: cycle 1's results don't change).
+- **Capacities (0025):** cycle 1's programs per person and weekday instead of the 48-a-day guesses; the morning lead has no Monday. aux_inv keeps 140 (Contry 175) on the priority days.
+- **Plan › Generar borrador** in a cycle's last week now makes the next cycle's plan, not the current week's.
+- **Cycle 1 vs 2**, data of Dec 28, products with stock: visited 3,408→3,533 Contry, 3,370→3,624 Cumbres, 3,563→3,649 Guadalupe, 3,616→3,643 San Nicolás, 3,450→3,557 Avícola,
+  3,045→3,066 Condesa, 2,684→2,957 Zapopan. Lost: 2 in Condesa. Known: Cumbres, San Nicolás and Avícola leads get more; in Condesa and Zapopan racks over 90 products leave some days of a lead empty.
+- Checked: tests, build, the 7 plans generated without saving, and the screens on Jan 3 and 4 with changed answers in the browser tab. The real save and start haven't run.
+
 ## 2026-12-29 — The morning task also reads Registro de recepción (for mh-recibo)
 **Asked by Jose:** know which supplier orders each hub uploads by CSV and which it types, and who. **Live:** the task's instructions, the function `rec-recepcion` and the
 table `rec_recepcion` (both belong to the mh-recibo repo; nothing `ic_` changed). **Left for Jose:** push.

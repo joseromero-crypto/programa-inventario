@@ -2,12 +2,12 @@
 // Every write asks for the admin PIN once (ic-admin); the PIN is never kept. The coordinador's PIN, asked
 // before this screen, also opens the hub's draft; the active plan shows first. A draft can be seen in Mi día
 // and Seguimiento (draftSession), and the active plan is edited through a copy (edit.ts).
-import { generate } from '../generator';
 import type { ExceptionCode, Layer, RoleKey } from '../generator/types';
 import { syncServerNow } from '../lib/sources/clock';
-import { fetchHubConfig, loadGeneratorInput, type HubConfigRow, type RoleRow } from '../lib/plan/inputs';
-import { dayStats, isSheetPlan, slotTotals, toDraftPayload, viewFromPayload, type ExceptionRow, type StoredReport, type ViewPlan, type ViewSlot, type ViewUnit } from '../lib/plan/model';
+import { fetchHubConfig, type HubConfigRow, type RoleRow } from '../lib/plan/inputs';
+import { dayStats, isSheetPlan, slotTotals, viewFromPayload, type ExceptionRow, type StoredReport, type ViewPlan, type ViewSlot, type ViewUnit } from '../lib/plan/model';
 import { editOf, planChanges, type PlanChange } from '../lib/plan/edit';
+import { buildDraft } from '../lib/plan/next';
 import { activatePlan, discardEdit, fetchPlan, fetchPlanHeads, moveUnit, publishEdit, saveDraft, startEdit } from '../lib/plan/store';
 import { draftShown, draftsOpen, hideDraft, openDrafts, showDraft } from '../lib/draftSession';
 import { cycleName, dayInWeek, dayName, dayShort, momentName, weekdayOf } from '../lib/dayLabel';
@@ -16,6 +16,7 @@ import type { HubRef } from '../router';
 import { paintDraftBar } from './draftBar';
 import { mountClose } from './planClose';
 import { priorityAlert } from './priorityParts';
+import { formatDay } from '../lib/time';
 import { errorBox, esc, fmtInt, header, loadBar, pinDialog, toast } from '../ui';
 
 const LAYER_LABEL: Record<Layer, string> = {
@@ -159,7 +160,7 @@ function planLine(p: ViewPlan, st: State): string {
   const global = gw ? `, semana global ${gw}` : '';
   if (p.status === 'preview') return `Ciclo de ${weeks}${global}. Todavía no está guardado: revisa y guarda el borrador para poder mover ubicaciones.`;
   if (p.status === 'draft' && editOf(p) !== null) return `Copia del plan activo: ${weeks}${global}. Mueve ubicaciones de hoy en adelante; Mi día sigue igual hasta que publiques.`;
-  if (p.status === 'draft') return `Borrador del ciclo ${p.cycleNo}: ${weeks}${global}. Guardado ${p.createdAt ? momentName(new Date(p.createdAt), p) : ''}. Mueve ubicaciones si hace falta y luego actívalo.${st.active ? ' Al activarlo, el plan activo actual se cierra sin cambios.' : ''}`;
+  if (p.status === 'draft') return `Borrador del ciclo ${p.cycleNo}: ${weeks}${global}. Guardado ${p.createdAt ? momentName(new Date(p.createdAt), p) : ''}. Mueve ubicaciones si hace falta y luego actívalo.${p.cycleStart > st.today && st.active ? ' Si no lo haces, se activa solo cuando termine el ciclo.' : ''}${st.active ? ' Al activarlo, el plan activo actual se cierra sin cambios.' : ''}`;
   if (isSheetPlan(p)) return `Programa de la hoja: ${weeks}${global}. Importado ${p.activatedAt ? momentName(new Date(p.activatedAt), p) : ''}. Se cambia aquí con “Editar plan activo”, o en la hoja y se vuelve a importar en Administración.`;
   return `Ciclo ${p.cycleNo}: ${weeks}${global}. Activo desde ${p.activatedAt ? momentName(new Date(p.activatedAt), p) : ''}.`;
 }
@@ -431,18 +432,10 @@ function wire(box: HTMLElement, st: State): void {
 async function onGenerate(box: HTMLElement, st: State): Promise<void> {
   const progress = box.querySelector<HTMLElement>('#plan-progress')!;
   box.querySelectorAll<HTMLButtonElement>('.ic-actions button').forEach((b) => (b.disabled = true));
-  progress.innerHTML = '<p class="c-help">Leyendo sorting, Masterview, tiers y stock…</p>';
+  progress.innerHTML = '<p class="c-help">Leyendo sorting, Masterview, tiers y stock, y armando el plan…</p>';
   try {
-    const loaded = await loadGeneratorInput(st.hub.hub_slug);
-    progress.innerHTML = '<p class="c-help">Armando el plan…</p>';
-    await new Promise((r) => setTimeout(r, 0)); // let the message paint before the generator runs
-    const plan = generate(loaded.input);
-    const payload = toDraftPayload(plan, loaded.input.hub.walkingOrder, {
-      sorting_updated_at: loaded.sortingVersion,
-      anchor_monday: loaded.input.anchorMonday,
-      sizing_basis: loaded.input.hub.sizingBasis,
-      counts: loaded.counts,
-    });
+    const a = st.active;
+    const { payload } = await buildDraft(st.hub.hub_slug, a && { cycle_start: a.cycleStart, cycle_weeks: a.cycleWeeks }, st.today);
     st.preview = { view: viewFromPayload(payload), payload };
     st.tab = 'preview';
     st.week = currentWeek(st.preview.view, st.today);
@@ -536,7 +529,7 @@ async function onActivate(box: HTMLElement, st: State): Promise<void> {
   const done = await pinDialog({
     title: 'Activar plan',
     text: st.active
-      ? `El borrador pasa a ser el plan de ${st.hub.display_name}. El plan activo (ciclo ${st.active.cycleNo}) se cierra tal como está: las semanas pasadas no se reescriben.`
+      ? `${draft.cycleStart > st.today ? `Este borrador empieza el ${formatDay(draft.cycleStart)}: si lo activas ahora, Mi día se queda vacío hasta entonces. Se activa solo cuando termine el ciclo. ` : ''}El borrador pasa a ser el plan de ${st.hub.display_name}. El plan activo (ciclo ${st.active.cycleNo}) se cierra tal como está: las semanas pasadas no se reescriben.`
       : `El borrador pasa a ser el plan de ${st.hub.display_name} y aparece en Mi día.`,
     confirm: 'Activar',
     run: async (pin) => {

@@ -3,7 +3,7 @@
 // the shared, tested logic in supabase/functions/_shared/seguimiento.ts.
 // buildTracking is pure (tested); loadTracking does the reads.
 import { generate, normalize, rankHighRotation, tierSource, unitComparator } from '../../generator';
-import type { Normalized } from '../../generator/normalize';
+import { frozenStops, type Normalized } from '../../generator/normalize';
 import type { Unit } from '../../generator/types';
 import { addWorkdays, cycleCoverage, isVisited, matchVisits, type ConfRow, type Coverage, type MatchConfig, type Visit, type VisitResult, type Who } from '../../../supabase/functions/_shared/seguimiento';
 import type { CurrentRow } from '../../../supabase/functions/_shared/close_admin';
@@ -221,7 +221,7 @@ export function currentLocations(loaded: LoadedInput): Normalized {
 
 /** The current locations as this plan names them. Only imported programs differ from the generator's. */
 export function planUnits(loaded: LoadedInput, plan: Pick<ViewPlan, 'slots' | 'generatorVersion'>, norm: Normalized = currentLocations(loaded)): Unit[] {
-  return isSheetPlan(plan) ? planLocations(norm, plan.slots.flatMap((s) => s.units.map((u) => u.unitKey)), loaded.input.hub.sizingBasis) : norm.units;
+  return isSheetPlan(plan) ? planLocations(norm, plan.slots.flatMap((s) => s.units.map((u) => u.unitKey)), loaded.input.hub.sizingBasis) : frozenStops(norm, loaded.input.hub.sizingBasis, loaded.input.hub.walkingOrder).units;
 }
 
 /** aisle → its products without estante, which the plan spreads over the aisle's racks. */

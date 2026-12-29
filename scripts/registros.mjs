@@ -7,6 +7,10 @@
 //   node scripts/registros.mjs recepcion <hub_slug> <YYYY-MM-DD> sends the «Registro de recepción» just downloaded (see below)
 //   node scripts/registros.mjs historico [hub_slug] [--rehacer]  saves the days' results for Histórico
 //
+//   node scripts/registros.mjs ciclo [--ver]                     the next cycle of each hub (see below); --ver saves nothing
+//
+// `ciclo` runs last, every day: from the Friday before a hub's cycle ends it saves the next plan as a draft, and on Sunday (or
+// the first day after, if the computer was off) it activates it. The rules are cycleStep in src/lib/plan/next.ts.
 // `subir` also saves the hub's results (historico). If that fails the file stays loaded and the next run saves them.
 // --rehacer recalculates the days already final too, with today's sorting: only when Jose asks.
 // `subir` takes the newest "table-data*.csv" of Downloads, only if it is under 3 minutes old, moves it to
@@ -186,7 +190,7 @@ function env(file, key) {
 /** Every active hub, also the ones without a plan in the app (CH Guadalupe). */
 async function hubs() {
   const key = env('.env.local', 'VITE_SUPABASE_PUBLISHABLE_KEY');
-  const res = await fetch(`${env('.env.local', 'VITE_SUPABASE_URL')}/rest/v1/ic_hub_config?select=hub_slug,display_name,workdays&active=eq.true&order=sort_order`, { headers: { apikey: key }, signal: AbortSignal.timeout(20_000) });
+  const res = await fetch(`${env('.env.local', 'VITE_SUPABASE_URL')}/rest/v1/ic_hub_config?select=hub_slug,display_name,workdays,in_plan&active=eq.true&order=sort_order`, { headers: { apikey: key }, signal: AbortSignal.timeout(20_000) });
   if (!res.ok) throw new Error(`No se pudo leer la lista de hubs (${res.status})`);
   return res.json();
 }
@@ -283,21 +287,64 @@ async function subir(hub, day) {
   prune();
 }
 
+/** The app's own code, loaded through Vite. Close it when done. */
+async function appCode() {
+  const { createServer } = await import('vite');
+  return createServer({ root: ROOT, configFile: false, appType: 'custom', logLevel: 'error', cacheDir: join(tmpdir(), 'inventario-conf-vite'), server: { middlewareMode: true, hmr: false, ws: false, watch: null }, optimizeDeps: { noDiscovery: true } });
+}
+
+const post = async (fn, body) => {
+  const res = await fetch(`${env('.env.local', 'VITE_SUPABASE_URL')}/functions/v1/${fn}`, {
+    method: 'POST', headers: { 'content-type': 'application/json', 'x-ingest-secret': env('.env.secrets.local', 'INGEST_SECRET') }, body: JSON.stringify(body), signal: AbortSignal.timeout(60_000),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error ?? data.message ?? `Error ${res.status}`);
+  return data;
+};
+
+/** Prepares and starts each hub's next cycle. A hub that fails doesn't stop the others. */
+async function ciclo(list, look) {
+  const vite = await appCode();
+  try {
+    const [{ buildDraft, cycleStep, lastDayOf }, { fetchPlanHeads }] = await Promise.all(['/src/lib/plan/next.ts', '/src/lib/plan/store.ts'].map((f) => vite.ssrLoadModule(f)));
+    const day = today();
+    const done = await Promise.allSettled(list.map(async (hub) => {
+      const { active, draft } = await fetchPlanHeads(hub);
+      let step = cycleStep(active, draft, day);
+      if (step === 'wait' && !look) return `CICLO ${hub}: ${active ? `nada que hacer; el ciclo ${active.cycle_no} termina el ${lastDayOf(active)}` : 'sin plan activo'}`;
+      const out = [];
+      if (step === 'prepare' || look) {
+        const { payload, problem } = await buildDraft(hub, active, day);
+        if (problem) throw new Error(problem);
+        const n = payload.slots.reduce((t, s) => t + s.items.length, 0);
+        if (look) return `VER ${hub}: hoy toca «${step}»; el plan empezaría el ${payload.cycle_start} con ${n} visitas. No se guardó nada.`;
+        const saved = await post('ic-cycle', { action: 'save', plan: payload });
+        out.push(`borrador del ciclo ${saved.cycle_no} guardado (empieza el ${payload.cycle_start}, ${n} visitas)`);
+        if (day >= lastDayOf(active)) step = 'activate';
+      }
+      if (step === 'activate') {
+        await post('ic-cycle', { action: 'activate', hub_slug: hub });
+        out.push('plan activado');
+      }
+      return `CICLO ${hub}: ${out.join('; ')}`;
+    }));
+    done.forEach((r, i) => console.log(r.status === 'fulfilled' ? r.value : `CICLO FALLÓ ${list[i]}: ${r.reason.message}`));
+    if (done.some((r) => r.status === 'rejected')) process.exitCode = 1;
+  } finally {
+    await vite.close();
+  }
+}
+
 /** The results are calculated by the app's own code, loaded through Vite, and saved by ic-history. */
 async function historico(list, force) {
-  const { createServer } = await import('vite');
-  const vite = await createServer({ root: ROOT, configFile: false, appType: 'custom', logLevel: 'error', cacheDir: join(tmpdir(), 'inventario-conf-vite'), server: { middlewareMode: true, hmr: false, ws: false, watch: null }, optimizeDeps: { noDiscovery: true } });
+  const vite = await appCode();
   const failed = [];
   try {
     const { buildHistory } = await vite.ssrLoadModule('/src/lib/historico/save.ts');
     for (const hub of list) {
       try {
         for (const p of await buildHistory(hub, force)) {
-          const res = await fetch(`${env('.env.local', 'VITE_SUPABASE_URL')}/functions/v1/ic-history`, {
-            method: 'POST', headers: { 'content-type': 'application/json', 'x-ingest-secret': env('.env.secrets.local', 'INGEST_SECRET') }, body: JSON.stringify(p), signal: AbortSignal.timeout(60_000),
-          });
-          const data = await res.json().catch(() => ({}));
-          if (!res.ok) throw new Error(data.error ?? data.message ?? `Error ${res.status}`);
+          const data = await post('ic-history', p);
           console.log(`HISTÓRICO ${hub} ciclo ${p.cycle_no}: ${data.days} días guardados, ${data.final} definitivos`);
         }
       } catch (e) {
@@ -323,7 +370,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       const wanted = rest.filter((x) => x !== '--rehacer');
       if (wanted.length > 1 || wanted.some((x) => !all.includes(x))) throw new Error(`Hub desconocido: ${wanted.join(' ')}`);
       await historico(wanted.length ? wanted : all, rest.includes('--rehacer'));
-    } else throw new Error('Uso: registros.mjs pendientes [--desde YYYY-MM-DD] | subir <hub_slug> <YYYY-MM-DD> | recepcion pendientes | recepcion <hub_slug> <YYYY-MM-DD> | historico [hub_slug] [--rehacer]');
+    } else if (cmd === 'ciclo' && (a === undefined || a === '--ver')) await ciclo((await hubs()).filter((h) => h.in_plan).map((h) => h.hub_slug), a === '--ver');
+    else throw new Error('Uso: registros.mjs pendientes [--desde YYYY-MM-DD] | subir <hub_slug> <YYYY-MM-DD> | recepcion pendientes | recepcion <hub_slug> <YYYY-MM-DD> | historico [hub_slug] [--rehacer] | ciclo [--ver]');
   } catch (e) {
     console.error(e.message);
     process.exitCode = 1;

@@ -219,3 +219,29 @@ export function normalize(input: NormalizeInput): Normalized {
   unplaced.sort((a, b) => ((a.sku.sku ?? a.sku.name) < (b.sku.sku ?? b.sku.name) ? -1 : 1));
   return { units, exceptions, unplaced, specialCodes, positiveRatio: ratio, dropped: { fyv: rows.length - kept.length, ignored }, matching };
 }
+
+/** Fewer frozen products than this on a code are taken as wrong positions, not as a freezer. */
+const FROZEN_STOP = 3;
+
+/**
+ * Frozen products on a code with no freezer type (NESTLE, CARNES) get a freezer stop of their own, "NESTLE (congelados)",
+ * so the plan doesn't skip them. For generated plans only: the hubs' sheets name those places their own way (plan/levels.ts).
+ */
+export function frozenStops(norm: Normalized, basis: SizingBasis, walkingOrder: string[]): Normalized {
+  const byCode = new Map<string, Sku[]>();
+  for (const { sku, code } of norm.unplaced) {
+    const at = sku.pos?.aisle;
+    if (code === 'FROZEN_NO_FREEZER' && at) (byCode.get(at) ?? byCode.set(at, []).get(at)!).push(sku);
+  }
+  const stops = [...byCode].map(([aisle, list]) => ({ aisle, skus: list.filter((k, i) => k.sku === null || list.findIndex((x) => x.sku === k.sku) === i) })).filter((s) => s.skus.length >= FROZEN_STOP);
+  if (stops.length === 0) return norm;
+  const codes = new Set(stops.map((s) => s.aisle));
+  const units = [...norm.units, ...stops.map(({ aisle, skus }) => finishUnit({ key: `${aisle} (congelados)`, kind: 'freezer', aisle, estante: '', skus }, basis))];
+  return {
+    ...norm,
+    units: units.sort(unitComparator(walkingOrder)),
+    unplaced: norm.unplaced.filter((x) => x.code !== 'FROZEN_NO_FREEZER' || !codes.has(x.sku.pos?.aisle ?? '')),
+    // rawPos is "code-rack", and a code can have a dash itself
+    exceptions: norm.exceptions.filter((e) => e.code !== 'FROZEN_NO_FREEZER' || ![...codes].some((c) => e.rawPos === c || e.rawPos.startsWith(`${c}-`))),
+  };
+}

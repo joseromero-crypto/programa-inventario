@@ -22,12 +22,12 @@ tagged by layer, notes), exceptions, and the load report (with Spanish messages 
 | `match.ts` | Sorting row → Masterview product: SKU, then name, then barcode |
 | `normalize.ts` | Sorting rows → locations + exceptions; FyV dropped |
 | `order.ts` | Walking order (Spanish alphabet by default), estante order, aisle jumps |
-| `cut.ts` | Contiguous cutting by load targets; used for sections, weeks and days |
+| `cut.ts` | Contiguous cutting by load targets, the most even one possible; used for sections, weeks and days |
 | `calendar.ts` | Slot board: capacity per weekday, and the days of aux_inv's tasks |
 | `layers/priority.ts` | Layer 1: rules → SKUs → ranked whole racks → priority days, and the "muy separados" alert |
 | `layers/coldRoom.ts` | The cold room in two halves, every week |
 | `layers/freezers.ts` | Layer 2: two halves balanced on kg and pz SKUs; A on odd global weeks |
-| `layers/rotation.ts` | Layer 3: `physical` sections per role, or `tier_order` weeks |
+| `layers/rotation.ts` | Layer 3: `physical` sections per role (the week with most `pending` first), or `tier_order` weeks |
 | `layers/highRotation.ts` | Layer 4: tier 1, 2, … 5.1, 5.2 … shelves with spare capacity only |
 | `report.ts` | Load report, leftover message, load vs the capacity guide, shorter-cycle hint |
 | `catalogue.ts` | Products with a day in the cycle, and why the others have none |
@@ -48,7 +48,7 @@ tagged by layer, notes), exceptions, and the load report (with Spanish messages 
   their SKU count) but no stop of its own. Only an aisle with no shelves at all keeps one `G (sin estante)` stop.
 - **Category** (FyV / Carnes / Abarrotes) comes from Masterview's Assembly Category (`ic_mv_products`, 6th field;
   the name is the 7th, migration 0007).
-- **Frozen SKUs** (temp below 0) that aren't in a freezer are `FROZEN_NO_FREEZER`, owned by aux_inv, noted on the
+- **Frozen SKUs** (temp below 0) on a code without a freezer type get a stop, `NESTLE (congelados)`, when there are 3 or more (`frozenStops`). The rest are `FROZEN_NO_FREEZER`, owned by aux_inv, noted on the
   first freezer day of week 1. They don't count as shelf load.
 - **Stock basis.** `positive` sizing: a SKU counts 1 with stock, 0 without, and the hub's ratio when unknown.
 - **Priority racks.** Weight = priority products² ÷ products with stock. Hand-picked racks first, then racks with any

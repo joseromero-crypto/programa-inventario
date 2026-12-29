@@ -7,7 +7,7 @@ import { freezerHalfFor, splitFreezers } from './layers/freezers';
 import { selectHighRotation } from './layers/highRotation';
 import { buildPriority, priorityReport, type PriorityList } from './layers/priority';
 import { rotatePhysical, rotateTierOrder, type Section } from './layers/rotation';
-import { normalize, type Normalized } from './normalize';
+import { frozenStops, normalize, type Normalized } from './normalize';
 import { unitComparator } from './order';
 import { buildReport } from './report';
 import { tierSource } from './tiers';
@@ -15,7 +15,7 @@ import { isoWeekday } from '../lib/time';
 import { catalogueReport } from './catalogue';
 import type { GeneratorInput, HubConfig, Plan, PriorityInput, Role, RoleKey, Slot, Unit } from './types';
 
-export const GENERATOR_VERSION = 'v2.1.0';
+export const GENERATOR_VERSION = 'v2.2.0';
 
 /** The role that does the weekly work: aux_inv, or the hub's first role when it has none. */
 function weeklyOwner(roles: Role[]): Role | null {
@@ -44,7 +44,7 @@ export function generate(input: GeneratorInput): Plan {
 
   // Locations
   const tiers = tierSource(hub, input.tierRows);
-  const norm = normalize({ rules: input.rules, sorting: input.sorting, products: input.products, tiers, stock: input.stock, sizingBasis: basis, walkingOrder: hub.walkingOrder });
+  const norm = frozenStops(normalize({ rules: input.rules, sorting: input.sorting, products: input.products, tiers, stock: input.stock, sizingBasis: basis, walkingOrder: hub.walkingOrder }), basis, hub.walkingOrder);
   const units = norm.units;
 
   // Slots
@@ -117,7 +117,7 @@ export function generate(input: GeneratorInput): Plan {
   const seq = candidates.filter((u) => !inHigh.has(u.key));
   let sections: Section[] = [];
   if (hub.rotationMode === 'tier_order') rotateTierOrder(seq, planSlots, roleKeys, W, cmp);
-  else sections = rotatePhysical(seq, planSlots, roleKeys, cmp);
+  else sections = rotatePhysical(seq, planSlots, roleKeys, cmp, new Set(input.pending));
 
   const report = buildReport({ hub, roles, slots, units, exceptions: norm.exceptions, matching: norm.matching, specialCodes: norm.specialCodes, weekly: [...route, ...cold], priority: priorityReport(priority), catalogue: catalogueReport(norm, slots), freezers, high, spare, candidates, sections });
 

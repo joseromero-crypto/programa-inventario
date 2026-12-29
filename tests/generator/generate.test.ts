@@ -63,7 +63,7 @@ describe('generate on Contry (physical, 4 weeks)', () => {
 
   it('layer 2: each freezer is visited every other week, halves balanced within ±10%', () => {
     const f = plan.report.freezers;
-    expect(f.a.length + f.b.length).toBe(14);
+    expect(f.a.length + f.b.length).toBe(15); // 14 and "Z (congelados)", a code full of frozen products with no freezer type
     for (const [a, b] of [f.kg, f.pz]) expect(Math.abs(a - b) / 2).toBeLessThanOrEqual(0.1 * ((a + b) / 2));
     const weeksOf = (k: string) => items(plan, 'freezer').filter((i) => i.unitKey === k).map((i) => i.s.week);
     expect(weeksOf(f.a[0]!)).toEqual([1, 3]);

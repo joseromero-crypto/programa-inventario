@@ -697,3 +697,39 @@ describe('ic_history on PGlite (0024)', () => {
     expect(can).toEqual({ w: false, t: false, r: true });
   });
 });
+
+describe('the next cycle on PGlite (0025)', () => {
+  const HUB = 'mh-guadalupe';
+  const item = { unit_key: 'A-1', unit_kind: 'shelf', layer: 'rotation', load: 1, sku_count: 1, loose_count: 0, positive_est: 1, walk_rank: 0 };
+  const plan = (start: string) => JSON.stringify({ hub_slug: HUB, cycle_start: start, cycle_weeks: 4, rotation_mode: 'physical', generator_version: 'v2', params: {}, report: {},
+    slots: [{ week: 1, global_week: 1, day: start, role: 'aux_inv', capacity: 10, extra: false, notes: [], items: [item] }] });
+  const save = (start: string, today: string) => one<{ r: { plan_id: number; cycle_no: number } }>(`select public.ic_cycle_save($1::jsonb, $2::date) r`, [plan(start), today]);
+  const activate = (today: string) => one<{ r: { plan_id: number; previous_plan: number } }>(`select public.ic_cycle_activate($1, $2::date) r`, [HUB, today]);
+
+  it('saves from Friday, never twice, and activates from Sunday', async () => {
+    await db.query(`delete from public.ic_plans where hub_slug = $1`, [HUB]);
+    await expect(save('2034-01-30', '2034-01-27')).rejects.toThrow('IC_NO_ACTIVE');
+    const first = (await one<{ r: { plan_id: number } }>(`select public.ic_plan_save_draft($1::jsonb, 'test') r`, [plan('2034-01-02')])).r.plan_id; // ends Sunday Jan 29
+    await db.query(`select public.ic_plan_activate($1, 'test')`, [first]);
+    await expect(save('2034-01-30', '2034-01-26')).rejects.toThrow('IC_CYCLE_RUNNING');
+    await expect(save('2034-01-23', '2034-01-27')).rejects.toThrow('IC_CYCLE_START');
+    await expect(activate('2034-01-29')).rejects.toThrow('IC_PLAN_NOT_FOUND');
+    const next = (await save('2034-01-30', '2034-01-27')).r;
+    expect(next.cycle_no).toBe(2);
+    await expect(save('2034-01-30', '2034-01-28')).rejects.toThrow('IC_DRAFT_EXISTS');
+    await expect(activate('2034-01-28')).rejects.toThrow('IC_CYCLE_RUNNING');
+    expect((await activate('2034-01-29')).r).toMatchObject({ plan_id: next.plan_id, previous_plan: first });
+    await expect(activate('2034-01-29')).rejects.toThrow('IC_CYCLE_RUNNING'); // the new one has just begun
+  });
+  it('an edit of the active plan waits until the cycle is over', async () => {
+    const { id } = await one<{ id: number }>(`select id from public.ic_plans where hub_slug = $1 and status = 'active'`, [HUB]); // ends Feb 26
+    await db.query(`select public.ic_plan_edit_start($1, false, 'test')`, [id]);
+    await expect(save('2034-02-27', '2034-02-24')).rejects.toThrow('IC_DRAFT_EXISTS');
+    await expect(activate('2034-02-26')).rejects.toThrow('IC_PLAN_NOT_FOUND');
+    expect((await save('2034-02-27', '2034-02-26')).r.cycle_no).toBe(3);
+  });
+  it('gives the morning lead no Monday, and only the service can call it', async () => {
+    expect(await one(`select days, weekly_capacity, capacity_by_day from public.ic_roles where hub_slug = 'mh-cumbres' and role_key = 'lider_am'`)).toEqual({ days: [2, 3, 4, 5], weekly_capacity: 245, capacity_by_day: [0, 60, 75, 50, 60, 0, 0] });
+    expect(await one(`select has_function_privilege('anon', 'public.ic_cycle_save(jsonb, date)', 'execute') s, has_function_privilege('anon', 'public.ic_cycle_activate(text, date)', 'execute') a`)).toEqual({ s: false, a: false });
+  });
+});

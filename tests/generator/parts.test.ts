@@ -248,7 +248,7 @@ describe('cutSequence never leaves a day empty when another day has two items', 
     expect(idx).toEqual([...idx].sort((a, b) => a - b)); // still contiguous, in order
   });
   it('keeps zero-target groups empty and never invents items', () => {
-    expect(cutSequence([10, 10], [1, 0, 1, 1])).toEqual([0, 3]); // 2 items, 3 days: one stays empty, nothing moves into the zero-target group
+    expect(cutSequence([10, 10], [1, 0, 1, 1])).toEqual([2, 3]); // 2 items, 3 days: one stays empty, nothing moves into the zero-target group
   });
 });
 
