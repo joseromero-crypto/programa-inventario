@@ -104,6 +104,8 @@ export function buildTracking(a: {
   plan: ViewPlan;
   roles: RoleRow[];
   units: Unit[];
+  /** aisle → its sin-estante SKUs (looseSkus). */
+  loose?: Map<string, string[]>;
   walkingOrder: string[];
   conf: ConfData;
   thresholds: Thresholds;
@@ -116,9 +118,14 @@ export function buildTracking(a: {
   const cfg: MatchConfig = { doneRatio: Number(thresholds.done_ratio), lateWindowDays: thresholds.late_window_days, workdays: thresholds.workdays, today: a.today, dataThrough: conf.last_local_date };
 
   const pairs = plan.slots.flatMap((slot) => slot.units.map((unit, i) => ({ slot, unit, id: unit.id ?? `${slot.day}|${slot.role}|${slot.extra}|${i}` })));
-  const asked: Visit[] = pairs.map((p) => ({ id: p.id, day: p.slot.day, week: p.slot.week, role: p.slot.role, unitKey: p.unit.unitKey, positiveEst: p.unit.positiveEst }));
-  const results = matchVisits(asked, unitSkus, conf.rows, who, cfg);
-  const finals = matchVisits(asked.map((v) => ({ ...v, until: lastDayFor(v, asked, cycleEnd, cfg) })), unitSkus, conf.rows, who, cfg);
+  const aisles = new Map(a.units.flatMap((u) => (u.kind === 'shelf' ? [[u.key, u.aisle] as const] : [])));
+  const asked: Visit[] = pairs.map((p) => ({
+    id: p.id, day: p.slot.day, week: p.slot.week, role: p.slot.role, unitKey: p.unit.unitKey, positiveEst: p.unit.positiveEst,
+    // The bloque extra isn't measured: it doesn't use them up.
+    ...(p.slot.extra ? {} : { aisle: aisles.get(p.unit.unitKey), loose: p.unit.looseCount }),
+  }));
+  const results = matchVisits(asked, unitSkus, conf.rows, who, cfg, a.loose);
+  const finals = matchVisits(asked.map((v) => ({ ...v, until: lastDayFor(v, asked, cycleEnd, cfg) })), unitSkus, conf.rows, who, cfg, a.loose);
   const visits: TrackedVisit[] = pairs.map((p) => ({ slot: p.slot, unit: p.unit, result: results.get(p.id)!, final: finals.get(p.id)! }));
 
   const cmp = unitComparator(a.walkingOrder);
@@ -213,9 +220,23 @@ export function currentLocations(loaded: LoadedInput): Normalized {
 }
 
 /** The current locations as this plan names them. Only imported programs differ from the generator's. */
-export function planUnits(loaded: LoadedInput, plan: Pick<ViewPlan, 'slots' | 'generatorVersion'>): Unit[] {
-  const norm = currentLocations(loaded);
+export function planUnits(loaded: LoadedInput, plan: Pick<ViewPlan, 'slots' | 'generatorVersion'>, norm: Normalized = currentLocations(loaded)): Unit[] {
   return isSheetPlan(plan) ? planLocations(norm, plan.slots.flatMap((s) => s.units.map((u) => u.unitKey)), loaded.input.hub.sizingBasis) : norm.units;
+}
+
+/** aisle → its products without estante, which the plan spreads over the aisle's racks. */
+export function looseSkus(norm: Pick<Normalized, 'unplaced'>): Map<string, string[]> {
+  const out = new Map<string, string[]>();
+  for (const { sku, code, aisle } of norm.unplaced) {
+    if (code === 'AISLE_ONLY' && aisle !== null && sku.sku !== null) (out.get(aisle) ?? out.set(aisle, []).get(aisle)!).push(sku.sku);
+  }
+  return out;
+}
+
+/** What buildTracking needs from the sorting. */
+function places(loaded: LoadedInput, plan: ViewPlan) {
+  const norm = currentLocations(loaded);
+  return { units: planUnits(loaded, plan, norm), loose: looseSkus(norm) };
 }
 
 /** What the weekly close needs from the browser: the current locations and layer-4 candidates. */
@@ -243,12 +264,12 @@ export async function trackLoaded(hubSlug: string, loaded: LoadedInput, today: s
   const back = addDays(today, -7 * LOOKBACK_WEEKS);
   const from = plan.cycleStart < back ? (plan.cycleStart < addDays(today, -70) ? addDays(today, -70) : plan.cycleStart) : back;
   const [conf, thresholds] = await Promise.all([fetchConf(hubSlug, from, today), fetchThresholds(hubSlug)]);
-  const t = buildTracking({ plan, roles: loaded.roles, units: planUnits(loaded, plan), walkingOrder: loaded.input.hub.walkingOrder, conf, thresholds, today });
+  const t = buildTracking({ plan, roles: loaded.roles, ...places(loaded, plan), walkingOrder: loaded.input.hub.walkingOrder, conf, thresholds, today });
   return { t, rows: conf.rows };
 }
 
 export async function loadTracking(hubSlug: string, plan: ViewPlan, roles: RoleRow[], today: string): Promise<Tracking> {
   const cycleEnd = addDays(plan.cycleStart, plan.cycleWeeks * 7 - 1);
   const [loaded, conf, thresholds] = await Promise.all([loadGeneratorInput(hubSlug), fetchConf(hubSlug, plan.cycleStart, cycleEnd), fetchThresholds(hubSlug)]);
-  return buildTracking({ plan, roles, units: planUnits(loaded, plan), walkingOrder: loaded.input.hub.walkingOrder, conf, thresholds, today });
+  return buildTracking({ plan, roles, ...places(loaded, plan), walkingOrder: loaded.input.hub.walkingOrder, conf, thresholds, today });
 }

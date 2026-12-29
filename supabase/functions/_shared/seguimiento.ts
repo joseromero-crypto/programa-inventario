@@ -25,6 +25,9 @@ export interface Visit {
   positiveEst: number;
   /** Last day that counts, instead of late_window_days after the visit. */
   until?: string;
+  /** Its aisle, and how many of the aisle's sin-estante SKUs its positiveEst was planned with (a share, not whole). */
+  aisle?: string;
+  loose?: number;
 }
 
 /** A person as the app may show them: a role, plus a name only for coordinators (role 'extra'). */
@@ -64,7 +67,7 @@ export interface VisitResult {
   status: VisitStatus;
   target: number;
   skus: number; // SKUs on the location now (current sorting)
-  byRole: number; // distinct SKUs the assigned role confirmed in the whole window
+  byRole: number; // distinct SKUs the assigned role confirmed in the whole window, plus its share of the aisle's sin-estante ones (not whole)
   byAnyone: number;
   zeros: number; // SKUs only confirmed as 0: not in byRole, byAnyone or people
   doneOn: string | null; // day the target was reached
@@ -117,10 +120,16 @@ const nth = (dates: string[], n: number): string | null => {
 
 // ───────────── matching ─────────────
 
-export function matchVisit(v: Visit, unitSkus: string[] | undefined, bySku: Map<string, ConfRow[]>, who: Who[], cfg: MatchConfig): VisitResult {
+/** Sin-estante SKUs of the aisle counted on a visit: how many, and the days they were confirmed (sorted). */
+export interface LooseShare { onTime: number; byRole: number; byAnyone: number; roleDays: string[]; anyDays: string[] }
+const NO_LOOSE: LooseShare = { onTime: 0, byRole: 0, byAnyone: 0, roleDays: [], anyDays: [] };
+
+const lateEndOf = (v: Visit, cfg: MatchConfig) => v.until ?? addWorkdays(v.day, cfg.lateWindowDays, cfg.workdays);
+
+export function matchVisit(v: Visit, unitSkus: string[] | undefined, bySku: Map<string, ConfRow[]>, who: Who[], cfg: MatchConfig, loose: LooseShare = NO_LOOSE): VisitResult {
   const skus = unitSkus ?? [];
   const from = mondayOf(v.day);
-  const lateEnd = v.until ?? addWorkdays(v.day, cfg.lateWindowDays, cfg.workdays);
+  const lateEnd = lateEndOf(v, cfg);
   const target = targetFor(v.positiveEst, skus.length, cfg.doneRatio);
 
   const roleFirst: string[] = []; // first day the assigned role confirmed each SKU
@@ -161,23 +170,30 @@ export function matchVisit(v: Visit, unitSkus: string[] | undefined, bySku: Map<
     else if (z) zeros++;
   }
 
-  const onTime = roleFirst.filter((d) => d <= v.day).length;
+  const onTime = roleFirst.filter((d) => d <= v.day).length + loose.onTime;
+  const byRole = roleFirst.length + loose.byRole;
+  const byAnyone = anyFirst.length + loose.byAnyone;
+  /** The day the target was reached; the sin-estante share may have completed it. */
+  const reached = (days: string[], extra: string[]) => {
+    const all = [...days, ...extra];
+    return nth(all, Math.min(target, all.length));
+  };
   const base: Omit<VisitResult, 'status' | 'doneOn' | 'awaitingData'> = {
     id: v.id,
     target,
     skus: skus.length,
-    byRole: roleFirst.length,
-    byAnyone: anyFirst.length,
+    byRole,
+    byAnyone,
     zeros,
     removed: skus.length === 0,
     people: [...people.values()].sort((x, y) => y.skus - x.skus || x.who - y.who),
   };
-  if (skus.length > 0 && onTime >= target) return { ...base, status: 'done', doneOn: nth(roleFirst, target), awaitingData: false };
-  if (skus.length > 0 && roleFirst.length >= target) return { ...base, status: 'late', doneOn: nth(roleFirst, target), awaitingData: false };
-  if (skus.length > 0 && anyFirst.length >= target) {
+  if (skus.length > 0 && onTime >= target) return { ...base, status: 'done', doneOn: reached(roleFirst, loose.roleDays), awaitingData: false };
+  if (skus.length > 0 && byRole >= target) return { ...base, status: 'late', doneOn: reached(roleFirst, loose.roleDays), awaitingData: false };
+  if (skus.length > 0 && byAnyone >= target) {
     // Reached together: it's the other role's when they did at least as much as the assigned role.
-    const doneOn = nth(anyFirst, target)!;
-    if (others >= roleFirst.length) return { ...base, status: 'other', doneOn, awaitingData: false };
+    const doneOn = reached(anyFirst, loose.anyDays)!;
+    if (others + loose.byAnyone - loose.byRole >= byRole) return { ...base, status: 'other', doneOn, awaitingData: false };
     return { ...base, status: doneOn <= v.day ? 'done' : 'late', doneOn, awaitingData: false };
   }
   const covered = cfg.dataThrough !== null && lateEnd <= cfg.dataThrough && lateEnd < cfg.today;
@@ -205,9 +221,52 @@ function runningTotals(visits: Visit[]): Visit[] {
   return visits.map((v) => out.get(v)!);
 }
 
-export function matchVisits(visits: Visit[], unitSkus: Map<string, string[]>, rows: ConfRow[], who: Who[], cfg: MatchConfig): Map<string | number, VisitResult> {
+/**
+ * Sin-estante SKUs (Jose, 2026-12-29): the plan spreads an aisle's over its racks, so they raise what is assigned. The ones
+ * confirmed in the window fill the racks the person visits in that aisle that week, earliest first, each up to its share.
+ * Each SKU counts once per person, week and aisle.
+ */
+function looseShares(visits: Visit[], loose: Map<string, string[]>, bySku: Map<string, ConfRow[]>, who: Who[], cfg: MatchConfig): Map<Visit, LooseShare> {
+  const out = new Map<Visit, LooseShare>();
+  const groups = new Map<string, Visit[]>();
+  for (const v of visits) {
+    if (!v.loose || !v.aisle || !loose.get(v.aisle)?.length) continue;
+    const k = `${v.week}|${v.role}|${v.aisle}`;
+    (groups.get(k) ?? groups.set(k, []).get(k)!).push(v);
+  }
+  for (const list of groups.values()) {
+    const monday = list.map((v) => mondayOf(v.day)).sort()[0]!;
+    const first = (of: (r: ConfRow) => boolean) => loose.get(list[0]!.aisle!)!
+      .flatMap((sku) => (bySku.get(sku) ?? []).find((r) => r[1] >= monday && !isZero(r) && of(r))?.[1] ?? []).sort();
+    const role = first((r) => who[r[2]]?.role === list[0]!.role);
+    const any = first(() => true);
+    const used = { onTime: 0, byRole: 0, byAnyone: 0 };
+    // A rack visited twice in the week is judged on its running total, so its share adds up too.
+    const sum = new Map<string, LooseShare>();
+    for (const v of [...list].sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0))) {
+      const take = (key: keyof typeof used, days: string[], end: string) => {
+        const n = Math.max(0, Math.min(v.loose!, days.filter((d) => d <= end).length - used[key]));
+        used[key] += n;
+        return n;
+      };
+      const end = lateEndOf(v, cfg);
+      const before = sum.get(v.unitKey) ?? NO_LOOSE;
+      const byRole = before.byRole + take('byRole', role, end);
+      const byAnyone = before.byAnyone + take('byAnyone', any, end);
+      const share = { onTime: before.onTime + take('onTime', role, v.day), byRole, byAnyone, roleDays: role.slice(0, Math.ceil(byRole)), anyDays: any.slice(0, Math.ceil(byAnyone)) };
+      sum.set(v.unitKey, share);
+      out.set(v, share);
+    }
+  }
+  return out;
+}
+
+/** loose: aisle → its sin-estante SKUs. Without it they aren't counted (the weekly close). */
+export function matchVisits(visits: Visit[], unitSkus: Map<string, string[]>, rows: ConfRow[], who: Who[], cfg: MatchConfig, loose: Map<string, string[]> = new Map()): Map<string | number, VisitResult> {
   const bySku = indexBySku(rows);
-  return new Map(runningTotals(visits).map((v) => [v.id, matchVisit(v, unitSkus.get(v.unitKey), bySku, who, cfg)]));
+  const list = runningTotals(visits);
+  const shares = looseShares(list, loose, bySku, who, cfg);
+  return new Map(list.map((v) => [v.id, matchVisit(v, unitSkus.get(v.unitKey), bySku, who, cfg, shares.get(v))]));
 }
 
 /** A visit counts as visited (done, late or by someone else). */

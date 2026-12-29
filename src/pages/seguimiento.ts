@@ -164,7 +164,7 @@ function byPerson(st: State, role: string): string {
       <section class="c-card ic-card">
         <div class="c-between"><h2 class="ic-subhead ic-mt0">${esc(aisleName(g.name))}</h2><span class="c-num ic-nowrap ic-small"><b>${fmtInt(n.done)}</b> de ${fmtInt(mine.length - n.gone)} hechos</span></div>
         <ul class="ic-daylist">${vs.map((v) => `
-          <li><span class="ic-daylist-key"><b class="ic-nowrap">${esc(v.unit.unitKey)}</b><span class="ic-muted ic-small c-num">${esc(dayShort(v.slot.day, t.plan))} · ${fmtInt(v.final.byAnyone)} de ${fmtInt(v.final.skus)} confirmados${v.slot.extra ? ' · bloque extra' : ''}</span></span>${statusTag(t, v)}</li>`).join('')}</ul>
+          <li><span class="ic-daylist-key"><b class="ic-nowrap">${esc(v.unit.unitKey)}</b><span class="ic-muted ic-small c-num">${esc(dayShort(v.slot.day, t.plan))} · ${fmtInt(Math.round(v.final.byAnyone))} de ${fmtInt(v.final.skus)} confirmados${v.slot.extra ? ' · bloque extra' : ''}</span></span>${statusTag(t, v)}</li>`).join('')}</ul>
       </section>`;
   }).join('');
   return `
@@ -220,7 +220,7 @@ function visitLine(t: Tracking, v: TrackedVisit, cls: string): string {
   return `
     <div class="ic-visit${cls}">
       <div class="ic-visit-top"><span class="ic-visit-when">${esc(dayName(v.slot.day, t.plan))}</span>${statusTag(t, v)}</div>
-      <span class="ic-small">${esc(roleLabel(t.roles, v.slot.role))}${v.slot.extra ? ' · bloque extra' : ''} · ${fmtInt(r.byAnyone)} de ${fmtInt(r.skus)} confirmados, meta ${fmtInt(r.target)}${r.zeros ? ` · ${fmtInt(r.zeros)} en 0, no ${r.zeros === 1 ? 'cuenta' : 'cuentan'}` : ''}</span>
+      <span class="ic-small">${esc(roleLabel(t.roles, v.slot.role))}${v.slot.extra ? ' · bloque extra' : ''} · ${fmtInt(Math.round(r.byAnyone))} de ${fmtInt(r.skus)} confirmados, meta ${fmtInt(r.target)}${r.zeros ? ` · ${fmtInt(r.zeros)} en 0, no ${r.zeros === 1 ? 'cuenta' : 'cuentan'}` : ''}</span>
       ${people ? `<span class="ic-small ic-muted">${people}</span>` : ''}
     </div>`;
 }

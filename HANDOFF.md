@@ -9,8 +9,12 @@ coverage table and suggested move in these notes and in the spec is provisional:
 He will say when the data is correct; drafts are generated then.
 
 ## 2026-12-29 — Histórico and the daily save
-**Not live yet:** migration `0024_ic_history.sql` and the new function `ic-history` wait for Jose's yes; then `node scripts/registros.mjs historico` fills
-this cycle since Dec 7, and Jose pushes. Until then the tab shows an error and the morning load prints "Histórico sin guardar" (the file still loads).
+**Live (2026-12-29, Jose's yes):** migration 0024, the function `ic-history`, and this cycle saved: 22 days (Dec 7-28) for the 7 hubs, 15 of them final,
+equal to what the app calculates. **Left for Jose:** push.
+- **"Sin estante" now count** (Jose, `looseShares` in `_shared/seguimiento.ts`): an aisle's products without estante, confirmed (not as 0) in the window by the person
+  who visits racks of that aisle that week, fill those racks, earliest first, each up to the share the plan gave it. Once per product, person, week and aisle; the bloque
+  extra takes none. In Cumplimiento, Desempeño, Histórico and Seguimiento. The saved days already use it. The weekly close (`ic-admin`) doesn't: no close has been
+  made yet; to add it, send the aisles' lists in `closeInputs`.
 - **Asked by Jose:** save each day, and a tab with each hub's change cycle over cycle, by cycle or by week, starting with the active cycle.
 - **`ic_history`**: a row per hub, day and role (assigned, done, confirmed, delta absolute in money). Service-role only; the screen reads `ic_history_days()` (hub totals).
   Calculated by the app's own code (`src/lib/historico/save.ts`, run in Node through Vite by `scripts/registros.mjs`), so it equals Cumplimiento and Deltas.
@@ -20,8 +24,8 @@ this cycle since Dec 7, and Jose pushes. Until then the tab shows an error and t
 - **`historico --rehacer`** recalculates the final days too, with today's sorting and prices. For when Jose says the data is correct or a rule changes; only when he asks.
 - **Administración › Histórico** (`src/pages/historico.ts`, rules in `src/lib/historico/stats.ts`): Asignado %, products confirmed (everyone, coordinators included) and deltas.
   An unfinished period is compared with the same days of the one before. Per person is saved but not shown.
-- **Open, Jose's call:** the "sin estante" fix (explained to him, not approved), and holidays: Dec 25 counts as assigned and nobody worked (Jan 1 will too).
-- Checked with real data on phone and computer, with the database's answer simulated in the tab.
+- **Holidays count as assigned** (Jose, 2026-12-29: keep them), like Dec 25 and Jan 1.
+- Checked with real data on phone and computer, and with the saved days.
 
 ## 2026-12-22 — Cumplimiento, Mi día for the team, everything else behind Coordinador
 Only screens; no migration or deploy. **Left for Jose:** create each hub's PIN (none has one: Administración › Ajustes › Hubs › Configuración), then push.
@@ -117,7 +121,7 @@ The screens need his push.
   the weekly close or Desempeño's on-time racks. Seguimiento shows "3 en 0, no cuentan". The same product confirmed with units in the window does count.
 - **Unchanged, zeros still count:** products confirmed per day in Desempeño (the work done), "Productos confirmados en el ciclo", and Mi día's Pendientes.
 - **Known effect:** the goal keeps the stock expected when the plan was made, so a rack whose products sold out since can't always reach it.
-- **"Sin estante" raise the goal but don't add to the count:** Jose leaves the fix for a future version.
+- **"Sin estante" raise the goal but don't add to the count:** fixed on 2026-12-29.
 ## 2026-12-21 — Plan on the phone, totals per day, days per role
 Only screens (`src/pages/plan.ts`, `dayStats` in `src/lib/plan/model.ts`); no migration or deploy. **Left for Jose:** push.
 - **Under 860px the week is a card per day** instead of the wide table: day total on the card, opened to see each role, and "Total de la semana" with each

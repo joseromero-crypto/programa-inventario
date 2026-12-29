@@ -71,4 +71,41 @@ describe('cumplimiento', () => {
   it('judges with the goal of the hub', () => {
     expect([verdictOf({ assigned: 10, done: 8 }, 0.8), verdictOf({ assigned: 10, done: 7 }, 0.8), verdictOf({ assigned: 0, done: 0 }, 0.8)]).toEqual(['met', 'short', 'none']);
   });
+
+  // Aisle L: two racks of 10 + 1.5 sin estante each. The products L1-L3 have no rack.
+  describe('sin estante', () => {
+    const racks = [unit('L-1', S('p', 10)), unit('L-2', S('q', 10))];
+    const visit = (day: string, week: number, role: string, keys: string[], extra = false) => {
+      const x = slot(day, week, role, keys, extra);
+      return { ...x, units: x.units.map((u) => ({ ...u, positiveEst: 11.5, looseCount: 1.5 })) };
+    };
+    const track = (slots: unknown[], rows: ConfRow[]) => buildTracking({
+      plan: { ...plan, slots } as unknown as ViewPlan, roles, units: racks, loose: new Map([['L', ['L1', 'L2', 'L3']]]), walkingOrder: [], today: '2026-12-17',
+      conf: { last_event_ts: null, last_local_date: '2026-12-16', last_import_at: null, who: [['aux_inv', null], ['lider_am', null]], rows },
+      thresholds: { done_ratio: 0.8, late_window_days: 2, moved_threshold: 3, workdays: [1, 2, 3, 4, 5] },
+    });
+    const week = (rows: ConfRow[], slots: unknown[] = [visit('2026-12-08', 1, 'aux_inv', ['L-1']), visit('2026-12-09', 1, 'aux_inv', ['L-2'])]) => aux(completionOf(track(slots, rows))).days.map((d) => d.done);
+    const all = [...on('2026-12-08', S('p', 10)), ...on('2026-12-09', S('q', 10))];
+    it('confirmed by the person of the aisle, they reach the whole task', () => {
+      expect(week(all)).toEqual([10, 10]);
+      expect(week([...all, ...on('2026-12-08', ['L1', 'L2', 'L3'])])).toEqual([11.5, 11.5]);
+      expect(week([...all, ...on('2026-12-08', ['L1', 'L1'])])).toEqual([11, 10]); // once each
+    });
+    it('not by someone else, in zero, after the window, or in an aisle they do not visit', () => {
+      expect(week([...all, ...on('2026-12-08', ['L1', 'L2', 'L3'], 1)])).toEqual([10, 10]);
+      expect(week([...all, ['L1', '2026-12-08', 0, '09:00', 0]])).toEqual([10, 10]);
+      expect(week([...all, ...on('2026-12-15', ['L1', 'L2'])]).slice(0, 2)).toEqual([10, 10]);
+      expect(week(on('2026-12-08', ['L1', 'L2', 'L3']), [visit('2026-12-08', 1, 'lider_am', ['L-1'])])).toEqual([0]);
+    });
+    it('a rack twice in the week counts them once, and the bloque extra takes none', () => {
+      const twice = [visit('2026-12-08', 1, 'aux_inv', ['L-1'], true), visit('2026-12-08', 1, 'aux_inv', ['L-1']), visit('2026-12-09', 1, 'aux_inv', ['L-1'])];
+      expect(week([...on('2026-12-08', S('p', 10)), ...on('2026-12-08', ['L1', 'L2'])], twice)).toEqual([11.5, 0.5]);
+    });
+    it('they can complete the goal of a rack', () => {
+      const v = (rows: ConfRow[]) => track([visit('2026-12-08', 1, 'aux_inv', ['L-1'])], rows).visits[0]!.result;
+      expect(v(on('2026-12-08', S('p', 9)))).toMatchObject({ status: 'done', target: 8 });
+      expect(v([...on('2026-12-08', S('p', 7))])).toMatchObject({ status: 'overdue' });
+      expect(v([...on('2026-12-07', S('p', 7)), ...on('2026-12-08', ['L1', 'L2'])])).toMatchObject({ status: 'done', byRole: 8.5, doneOn: '2026-12-08' });
+    });
+  });
 });
