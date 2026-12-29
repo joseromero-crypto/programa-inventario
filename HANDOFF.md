@@ -8,6 +8,21 @@ The sorting isn't final. Build the skeleton: the app must work from whatever dat
 coverage table and suggested move in these notes and in the spec is provisional: don't design for it, report it or ask Jose to act on it.
 He will say when the data is correct; drafts are generated then.
 
+## 2026-12-29 — Histórico and the daily save
+**Not live yet:** migration `0024_ic_history.sql` and the new function `ic-history` wait for Jose's yes; then `node scripts/registros.mjs historico` fills
+this cycle since Dec 7, and Jose pushes. Until then the tab shows an error and the morning load prints "Histórico sin guardar" (the file still loads).
+- **Asked by Jose:** save each day, and a tab with each hub's change cycle over cycle, by cycle or by week, starting with the active cycle.
+- **`ic_history`**: a row per hub, day and role (assigned, done, confirmed, delta absolute in money). Service-role only; the screen reads `ic_history_days()` (hub totals).
+  Calculated by the app's own code (`src/lib/historico/save.ts`, run in Node through Vite by `scripts/registros.mjs`), so it equals Cumplimiento and Deltas.
+  `subir` saves its hub after each file: the scheduled task's prompt didn't change.
+- **When a day stops moving:** once every file from its Monday to 7 days after it is loaded. Until then it is recalculated each morning. A day without its file isn't saved.
+  A cycle that ended stays open 21 days, so its last days are saved after the next plan is active.
+- **`historico --rehacer`** recalculates the final days too, with today's sorting and prices. For when Jose says the data is correct or a rule changes; only when he asks.
+- **Administración › Histórico** (`src/pages/historico.ts`, rules in `src/lib/historico/stats.ts`): Asignado %, products confirmed (everyone, coordinators included) and deltas.
+  An unfinished period is compared with the same days of the one before. Per person is saved but not shown.
+- **Open, Jose's call:** the "sin estante" fix (explained to him, not approved), and holidays: Dec 25 counts as assigned and nobody worked (Jan 1 will too).
+- Checked with real data on phone and computer, with the database's answer simulated in the tab.
+
 ## 2026-12-22 — Cumplimiento, Mi día for the team, everything else behind Coordinador
 Only screens; no migration or deploy. **Left for Jose:** create each hub's PIN (none has one: Administración › Ajustes › Hubs › Configuración), then push.
 Without its PIN a coordinator can't open Plan, Seguimiento or the Guía; the admin PIN opens any hub.

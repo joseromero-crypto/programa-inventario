@@ -426,3 +426,6 @@ button.ic-unit:hover{background:var(--c-surface-hover);border-color:var(--c-line
 .ic-crow-head{min-height:28px;font-size:12px;font-weight:700;color:var(--c-muted)}
 .ic-task .ic-crow,.ic-task .ic-dline>summary{grid-template-columns:minmax(0,1fr) 100px 56px}
 .ic-chipset[hidden]{display:none}
+/* Histórico: three numbers per line. */
+.ic-hist .ic-comp-line{grid-template-columns:minmax(0,1fr) 62px 76px 68px;gap:8px}
+@media (max-width:420px){.ic-hist .ic-comp-line{font-size:14px;grid-template-columns:minmax(0,1fr) 50px 66px 66px;gap:6px}.ic-hist .ic-comp-head{font-size:11px}}

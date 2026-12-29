@@ -3,7 +3,10 @@
 //
 //   node scripts/registros.mjs pendientes [--desde YYYY-MM-DD]   what is missing, newest day first
 //   node scripts/registros.mjs subir <hub_slug> <YYYY-MM-DD>     sends the CSV just downloaded
+//   node scripts/registros.mjs historico [hub_slug] [--rehacer]  saves the days' results for Histórico
 //
+// `subir` also saves the hub's results (historico). If that fails the file stays loaded and the next run saves them.
+// --rehacer recalculates the days already final too, with today's sorting: only when Jose asks.
 // `subir` takes the newest "table-data*.csv" of Downloads, only if it is under 3 minutes old, moves it to
 // ~/Downloads/registros-inventario/<day>/<hub>.csv and sends it. "<hub>.ok" next to it = loaded. If sending
 // failed, running it again reuses the moved file. The server checks hub, day and columns; when it has a
@@ -12,7 +15,7 @@
 // has to match that hub's closest loaded file far better than any other hub's (`sameHub`), or it waits for a person.
 // The CSVs stay 14 days: the originals are also in the private bucket ic-registros.
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { homedir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
@@ -170,7 +173,35 @@ async function subir(hub, day) {
   if (!res.ok) throw new Error(`RECHAZADO ${hub} ${day} (${res.status}): ${data.error ?? 'sin detalle'}`);
   writeFileSync(to.replace(/csv$/, 'ok'), `${JSON.stringify(data)}\n`);
   console.log(`CARGADO ${hub} ${day}${how}: ${JSON.stringify(data)}`);
+  await historico([hub], false).catch((e) => console.log(`Histórico sin guardar (se reintenta en la siguiente carga): ${e.message}`));
   prune();
+}
+
+/** The results are calculated by the app's own code, loaded through Vite, and saved by ic-history. */
+async function historico(list, force) {
+  const { createServer } = await import('vite');
+  const vite = await createServer({ root: ROOT, configFile: false, appType: 'custom', logLevel: 'error', cacheDir: join(tmpdir(), 'inventario-conf-vite'), server: { middlewareMode: true, hmr: false, ws: false, watch: null }, optimizeDeps: { noDiscovery: true } });
+  const failed = [];
+  try {
+    const { buildHistory } = await vite.ssrLoadModule('/src/lib/historico/save.ts');
+    for (const hub of list) {
+      try {
+        for (const p of await buildHistory(hub, force)) {
+          const res = await fetch(`${env('.env.local', 'VITE_SUPABASE_URL')}/functions/v1/ic-history`, {
+            method: 'POST', headers: { 'content-type': 'application/json', 'x-ingest-secret': env('.env.secrets.local', 'INGEST_SECRET') }, body: JSON.stringify(p), signal: AbortSignal.timeout(60_000),
+          });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok) throw new Error(data.error ?? data.message ?? `Error ${res.status}`);
+          console.log(`HISTÓRICO ${hub} ciclo ${p.cycle_no}: ${data.days} días guardados, ${data.final} definitivos`);
+        }
+      } catch (e) {
+        failed.push(`${hub}: ${e.message}`);
+      }
+    }
+  } finally {
+    await vite.close();
+  }
+  if (failed.length) throw new Error(failed.join('\n'));
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
@@ -178,7 +209,13 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   try {
     if (cmd === 'pendientes' && (a === undefined || (a === '--desde' && isDay(b)))) await pendientes(b);
     else if (cmd === 'subir' && a && b) await subir(a, b);
-    else throw new Error('Uso: registros.mjs pendientes [--desde YYYY-MM-DD] | subir <hub_slug> <YYYY-MM-DD>');
+    else if (cmd === 'historico') {
+      const rest = process.argv.slice(3);
+      const all = (await hubs()).map((h) => h.hub_slug);
+      const wanted = rest.filter((x) => x !== '--rehacer');
+      if (wanted.length > 1 || wanted.some((x) => !all.includes(x))) throw new Error(`Hub desconocido: ${wanted.join(' ')}`);
+      await historico(wanted.length ? wanted : all, rest.includes('--rehacer'));
+    } else throw new Error('Uso: registros.mjs pendientes [--desde YYYY-MM-DD] | subir <hub_slug> <YYYY-MM-DD> | historico [hub_slug] [--rehacer]');
   } catch (e) {
     console.error(e.message);
     process.exitCode = 1;

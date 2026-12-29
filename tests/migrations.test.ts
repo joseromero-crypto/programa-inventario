@@ -665,3 +665,35 @@ describe('ic_coverage on PGlite (0022)', () => {
     await expect(cover([['2026-10-05', '2026-10-01']])).rejects.toThrow('IC_RANGE');
   });
 });
+
+describe('ic_history on PGlite (0024)', () => {
+  const HUB = 'mh-san-nicolas';
+  const file = (from: string, to: string) => db.query(`insert into public.ic_daily_files (hub_slug, local_date, route, rows_in, confirmed, with_stock, missed) select '${HUB}', d::date, 'auto', 1, 0, 1, 1 from generate_series($1::date, $2::date, '1 day') d on conflict do nothing`, [from, to]);
+  const save = async (days: unknown[][], force = false, start = '2032-03-01') => (await one<{ r: Record<string, number> }>(`select public.ic_history_save($1::jsonb) r`, [JSON.stringify({
+    hub_slug: HUB, cycle_no: 3, cycle_start: start, cycle_weeks: 4, force, days: days.map(([day, role, assigned, done, confirmed, delta]) => ({ day, role, assigned, done, confirmed, delta })) })])).r;
+  const read = async () => (await one<{ r: unknown[][] }>(`select public.ic_history_days() r`)).r.filter((x) => x[0] === HUB);
+
+  it('recalculates a day until its files run 7 days past it, then keeps it; force rewrites it', async () => {
+    await file('2032-03-01', '2032-03-08'); // Monday to Monday
+    const days = [['2032-03-01', 'aux_inv', 10, 8, 9, 50], ['2032-03-01', 'extra', 0, 0, 2, null], ['2032-03-02', 'aux_inv', 10, 5, 5, 1], ['2032-03-10', 'aux_inv', 10, 0, 0, 0]];
+    // March 10 has no file: it isn't saved as a day without work.
+    expect(await save(days)).toEqual({ ok: true, saved: 3, days: 2, final: 1 });
+    expect(await read()).toEqual([[HUB, '2032-03-01', 3, '2032-03-01', 4, 10, 8, 11, 50], [HUB, '2032-03-02', 3, '2032-03-01', 4, 10, 5, 5, 1]]);
+    const again = [['2032-03-01', 'aux_inv', 99, 1, 1, 1], ['2032-03-01', 'aux_cal', 5, 5, 5, 0], ['2032-03-02', 'aux_inv', 10, 7, 7, 3]];
+    await save(again);
+    expect((await read()).map((x) => x.slice(5))).toEqual([[10, 8, 11, 50], [10, 7, 7, 3]]);
+    await save(again, true);
+    expect((await read()).map((x) => x.slice(5))).toEqual([[104, 6, 6, 1], [10, 7, 7, 3]]);
+  });
+  it('a missing file keeps the day open', async () => {
+    await file('2032-03-09', '2032-03-10');
+    await db.query(`delete from public.ic_daily_files where hub_slug = '${HUB}' and local_date = '2032-03-05'`);
+    expect(await save([['2032-03-02', 'aux_inv', 10, 7, 7, 3]])).toMatchObject({ final: 1 }); // only March 1, already final
+  });
+  it('rejects empty or foreign days, and only the service writes', async () => {
+    await expect(save([])).rejects.toThrow('IC_HISTORY_INVALID');
+    await expect(save([['2032-04-01', 'aux_inv', 1, 1, 1, 0]])).rejects.toThrow('IC_HISTORY_INVALID');
+    const can = await one(`select has_function_privilege('anon', 'public.ic_history_save(jsonb)', 'execute') w, has_table_privilege('anon', 'public.ic_history', 'select, insert, update, delete') t, has_function_privilege('anon', 'public.ic_history_days()', 'execute') r`);
+    expect(can).toEqual({ w: false, t: false, r: true });
+  });
+});

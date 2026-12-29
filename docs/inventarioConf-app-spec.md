@@ -155,6 +155,8 @@ Admin shows the database size.
 - **Cumplimiento** is the first thing in Coordinador and in Administración (every hub): per hub and person, **Asignado** (done of what was
   assigned so far, should be 100%) and **Progreso** (done of the whole period), in % and count of products. One filter, the same as Desempeño: cycle, week
   (default, the current one) or a day, which shows only Asignado (changed 2026-12-23). Completion goes before deltas.
+- **Histórico** (Administración): each hub's Asignado %, products confirmed and deltas, cycle over cycle or week over week, from results saved
+  every morning (`ic_history`), so later sorting changes don't rewrite them. An unfinished period is compared with the same days of the one before.
 1. **Guía de estructura:** hub → aisle → rack → level → products. Totals at each step: products, with stock, level 1 and 2, without
    position. Later: 2D map, then 3D (needs each hub's layout, which nobody has yet).
 2. **Mi día** (phone first): pick hub, person and day. Racks in walking order, each with its number of products and a check mark.

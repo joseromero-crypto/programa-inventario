@@ -1,4 +1,4 @@
-// Administración (app spec, section 6, screen 6). It opens on Cumplimiento, every hub at once; then Desempeño and the products
+// Administración (app spec, section 6, screen 6). It opens on Cumplimiento, every hub at once; then Desempeño, Histórico and the products
 // flagged in Mi día. Ajustes holds the rest: hubs, the day's files, the state of the data and the hubs' sheets.
 // Each tab loads the first time it opens; chosen files survive a change of tab. The ones in FRESH reload every time, so they
 // show what was just uploaded. The admin PIN is asked to enter, and uploads use it.
@@ -10,18 +10,19 @@ import { renderArchivos } from './archivos';
 import { renderCumplimiento } from './cumplimiento';
 import { renderDatos } from './datos';
 import { renderDesempeno } from './desempeno';
+import { renderHistorico } from './historico';
 import { renderProgramas } from './programas';
 import { renderRevisar } from './revisar';
 import { ADMIN_TITLE } from './hubSwitch';
 import { renderHubsConfig } from './hubsConfig';
 
-const TABS = [['cumplimiento', 'Cumplimiento', renderCumplimiento], ['desempeno', 'Desempeño', renderDesempeno], ['revisar', 'Productos a revisar', renderRevisar],
+const TABS = [['cumplimiento', 'Cumplimiento', renderCumplimiento], ['desempeno', 'Desempeño', renderDesempeno], ['historico', 'Histórico', renderHistorico], ['revisar', 'Productos a revisar', renderRevisar],
   ['hubs', 'Hubs', renderHubsConfig], ['archivos', 'Archivos', renderArchivos], ['datos', 'Datos', renderDatos], ['programas', 'Programas', renderProgramas]] as const;
 /** What is looked at every day goes first; setting things up is one tab with its own row. */
 const SETUP = ['hubs', 'archivos', 'datos', 'programas'];
 
 /** Reloaded every time they open. */
-const FRESH = new Set<string>(['cumplimiento', 'revisar', 'datos', 'desempeno']);
+const FRESH = new Set<string>(['cumplimiento', 'revisar', 'datos', 'desempeno', 'historico']);
 
 export async function renderAdmin(root: HTMLElement): Promise<void> {
   if (adminPin() === null) {

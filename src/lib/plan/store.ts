@@ -43,6 +43,13 @@ export async function fetchActivePlanHead(hubSlug: string): Promise<PlanRow | nu
   return (await fetchPlanHeads(hubSlug)).active;
 }
 
+/** The hub's active and closed plans, newest first (never drafts). */
+export async function fetchPastPlanHeads(hubSlug: string): Promise<PlanRow[]> {
+  const { data, error } = await supabase.from('ic_plans').select(PLAN_COLS).eq('hub_slug', hubSlug).in('status', ['active', 'closed']).order('id', { ascending: false }).limit(10);
+  if (error) throw new Error(error.message);
+  return data as PlanRow[];
+}
+
 /** A saved plan with its slots and locations. `days` limits the slots read. */
 export async function fetchPlan(head: PlanRow, days?: string[]): Promise<ViewPlan> {
   const slots = await all<SlotRow>((a, b) => {
