@@ -733,3 +733,29 @@ describe('the next cycle on PGlite (0025)', () => {
     expect(await one(`select has_function_privilege('anon', 'public.ic_cycle_save(jsonb, date)', 'execute') s, has_function_privilege('anon', 'public.ic_cycle_activate(text, date)', 'execute') a`)).toEqual({ s: false, a: false });
   });
 });
+
+describe('new racks during a cycle on PGlite (0026)', () => {
+  const HUB = 'mh-avicola';
+  const item = (unit_key: string) => ({ unit_key, unit_kind: 'shelf', layer: 'rotation', load: 1, sku_count: 1, loose_count: 0, positive_est: 1, walk_rank: 0 });
+  const slot = (day: string, keys: string[]) => ({ week: 1, global_week: 1, day, role: 'aux_inv', capacity: 10, extra: false, notes: [], items: keys.map(item) });
+  const sync = async (plan_id: number, add: unknown[], remove: string[], today: string) => (await one<{ r: unknown }>(`select public.ic_plan_new_racks($1::jsonb, $2::date) r`, [JSON.stringify({ hub_slug: HUB, plan_id, add, remove }), today])).r;
+  const keys = async (id: number) => (await db.query<{ k: string }>(`select s.day || ' ' || u.unit_key || ' ' || u.origin k from public.ic_slot_units u join public.ic_slots s on s.id = u.slot_id where u.plan_id = $1 order by 1`, [id])).rows.map((x) => x.k);
+
+  it('adds once, only after today, and removes only what it added', async () => {
+    await db.query(`delete from public.ic_plans where hub_slug = $1`, [HUB]);
+    const p = (version: string) => JSON.stringify({ hub_slug: HUB, cycle_start: '2034-05-01', cycle_weeks: 4, rotation_mode: 'physical', generator_version: version, params: {}, report: {}, slots: [slot('2034-05-01', ['A-1']), slot('2034-05-02', ['A-2']), slot('2034-05-03', [])] });
+    const { id } = await one<{ id: number }>(`select (public.ic_plan_save_draft($1::jsonb, 'test')->>'plan_id')::bigint id`, [p('v2')]);
+    const add = (unit_key: string, day: string) => ({ ...item(unit_key), day, role: 'aux_inv' });
+    await expect(sync(id, [add('N-1', '2034-05-03')], [], '2034-05-01')).rejects.toThrow('IC_NOT_ACTIVE');
+    await db.query(`select public.ic_plan_activate($1, 'test')`, [id]);
+    await expect(sync(id, [add('N-1', '2034-05-01')], [], '2034-05-01')).rejects.toThrow('IC_PAST_DAY');
+    await expect(sync(id, [add('N-1', '2034-05-04')], [], '2034-05-01')).rejects.toThrow('IC_NO_SLOT');
+    expect(await sync(id, [add('N-1', '2034-05-03'), add('A-1', '2034-05-03')], [], '2034-05-01')).toEqual({ added: 1, removed: 0 }); // A-1 had its visit
+    expect(await sync(id, [add('N-1', '2034-05-02')], [], '2034-05-01')).toEqual({ added: 0, removed: 0 });
+    expect(await keys(id)).toEqual(['2034-05-01 A-1 generated', '2034-05-02 A-2 generated', '2034-05-03 N-1 auto_new_unit']);
+    expect(await sync(id, [], ['A-2', 'N-1'], '2034-05-03')).toEqual({ added: 0, removed: 0 }); // its day came
+    expect(await sync(id, [], ['A-2', 'N-1'], '2034-05-01')).toEqual({ added: 0, removed: 1 });
+    expect((await db.query(`select 1 from public.ic_plan_log where plan_id = $1 and action = 'new_racks'`, [id])).rows).toHaveLength(2);
+    expect(await one(`select has_function_privilege('anon', 'public.ic_plan_new_racks(jsonb, date)', 'execute') a`)).toEqual({ a: false });
+  });
+});

@@ -27,6 +27,7 @@ export interface ViewUnit {
   positiveEst: number;
   walkRank: number;
   moved: boolean; // moved by the coordinator
+  auto?: boolean; // a rack that appeared during the cycle, added by the morning check
   movedFrom?: number; // editing the active plan: the active plan's visit this one was moved from
 }
 

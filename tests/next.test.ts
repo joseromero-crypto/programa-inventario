@@ -32,7 +32,7 @@ describe('a plan that is missing racks', () => {
     const skus = plan.units.flatMap((u) => u.skus.flatMap((k) => (k.sku ? [k.sku] : [])));
     const stock = Object.fromEntries(skus.map((s) => [s, 1]));
     expect(planProblem(plan, stock)).toBe('');
-    expect(planProblem({ ...plan, units: plan.units.slice(0, 5) }, stock)).toMatch(/sorting del hub/);
+    expect(planProblem({ ...plan, units: plan.units.slice(0, 5) }, stock)).toMatch(/volver a subirlo completo/);
     expect(planProblem(plan, {})).not.toBe('');
   });
 });
@@ -62,6 +62,8 @@ describe('ic-cycle', () => {
     expect(await call({ action: 'activate', hub_slug: 'h' })).toEqual([200, { fn: 'ic_cycle_activate' }]);
     expect((await call({ action: 'save', plan: {} }))[0]).toBe(400);
     expect((await call({ action: 'borrar' }))[0]).toBe(400);
+    expect(await call({ action: 'racks', hub_slug: 'h', plan_id: 1, add: [], remove: ['A-1'] })).toEqual([200, { fn: 'ic_plan_new_racks' }]);
+    expect((await call({ action: 'racks', hub_slug: 'h', plan_id: 1, add: Array(21).fill({}), remove: [] }))[0]).toBe(400);
     expect(await call({ action: 'activate', hub_slug: 'h' }, 's', async () => { throw new Error('IC_CYCLE_RUNNING'); })).toEqual([409, { error: 'El ciclo activo todavía no termina.' }]);
   });
 });

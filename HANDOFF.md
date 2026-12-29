@@ -8,15 +8,27 @@ The sorting isn't final. Build the skeleton: the app must work from whatever dat
 coverage table and suggested move in these notes and in the spec is provisional: don't design for it, report it or ask Jose to act on it.
 He will say when the data is correct; drafts are generated then.
 
+## 2026-12-29 — Racks that appear during a cycle
+**Asked by Jose:** every day, compare the structure with the plan; a new rack nobody has is added on the chillest day left, and he is told.
+**NOT live yet, needs his yes before Jan 4:** `npx supabase db push --remote --include-all` (0026) and `npx supabase functions deploy ic-cycle --use-api`. The script and the task already
+have it; until cycle 2 it does nothing (the hubs' sheets are left alone), and after that a new rack without 0026 is a "CICLO FALLÓ".
+- **Rules** (`src/lib/plan/newRacks.ts`): new = products with stock and no visit in the cycle. It goes to the person and day furthest below their guide with the rack added, from tomorrow on; ties: who
+  walks that aisle that day, then the first day. Freezers and Carnes stay with aux_inv. One it added that leaves the sorting before its day loses its visit. No days left = next cycle.
+- **Stops:** more than 20 new racks in a day (names changed), or a sorting that places under 85% of the products with stock (`sortingProblem`).
+- **He is told** in the morning task's Slack message to himself, with the rack, its products, day and person. `ic_plan_log` keeps each change (`new_racks`), so how often it happens can be counted.
+- **How often**, Dec 15-28, from the daily files' positions, as the plan names racks: 12 in 5 hub-days. Zapopan 8 (M-1, M-2, M-3, M-4, M-6, M-7, M-8, A2-1 on 3 days), Condesa 3 on one day (two are
+  the same name with one or two spaces), Avícola 1 that lasted a day. Contry, Cumbres, Guadalupe and San Nicolás: none.
+- **Condesa's sorting is incomplete since 2026-12-29 17:17** (uploaded with only Ambiente; the 17:13 upload was whole). It has to be uploaded again before Friday or its cycle 2 plan isn't saved.
+- `20261229200026_rec_recepcion.sql` is a placeholder for mh-recibo's migration.
+
 ## 2026-12-29 — Cycle 2 comes from the generator, and cycles start by themselves
 **Asked by Jose:** an automatic next cycle, generated (not cycle 1 repeated) and better than cycle 1. Generating with today's sorting is his decision.
-**NOT live yet.** Before Friday Jan 1, with his yes: apply migration 0025, deploy `ic-cycle`, and add the step below to `docs/registro-diario-tarea.md` and to the
-scheduled task's prompt (its list of allowed commands). Then Jose pushes. Without it nothing starts on Jan 4 and Mi día is empty.
-> After step 6, even if a file failed: run `node scripts/registros.mjs ciclo`. "CICLO FALLÓ" = a failure, with the script's message in the Slack text.
+**Live (2026-12-29, Jose's yes):** migration 0025, the function `ic-cycle`, and step 7 of the morning task (`node scripts/registros.mjs ciclo`). Checked: it refuses a wrong secret and
+an early start. The first real save is Friday Jan 1 and the first start Sunday Jan 3. **Left for Jose:** push (Plan's "Generar borrador" for the next cycle).
 - **When** (`cycleStep`, `src/lib/plan/next.ts`): from the Friday before the end the plan is saved as a draft, so it can be checked and moved in Plan; on Sunday (or the first
   day the computer is on) it is activated. A draft that already starts after the cycle is never regenerated. An unpublished edit of the active plan waits until Sunday, then
   it is replaced. Older drafts are replaced (Contry's of Nov 11). `ciclo --ver` only looks. The database checks the dates again (0025).
-- **Stops** if the plan visits under 85% of the products with stock (a sorting uploaded with a filter): `planProblem`.
+- **Stops** if the plan visits under 85% of the products with stock (a sorting uploaded with a filter): `planProblem`, `sortingProblem`.
 - **Generator v2.2.0:** days and weeks cut as evenly as whole racks allow (`cut.ts`, least squares). **Nothing carries over from the last cycle** (Jose: once a cycle is over we move on);
   3 or more frozen products on a code with no freezer type get a stop, "NESTLE (congelados)" (`frozenStops`, generated plans only: cycle 1's results don't change).
 - **Capacities (0025):** cycle 1's programs per person and weekday instead of the 48-a-day guesses; the morning lead has no Monday. aux_inv keeps 140 (Contry 175) on the priority days.

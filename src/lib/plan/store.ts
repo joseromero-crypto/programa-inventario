@@ -93,7 +93,7 @@ export async function fetchPlan(head: PlanRow, days?: string[]): Promise<ViewPla
         units: (bySlot.get(s.id) ?? [])
           .map((u) => ({
             id: u.id, unitKey: u.unit_key, unitKind: u.unit_kind, layer: u.layer, load: Number(u.load), skuCount: u.sku_count,
-            looseCount: Number(u.loose_count), positiveEst: Number(u.positive_est), walkRank: u.walk_rank, moved: u.origin === 'coordinator',
+            looseCount: Number(u.loose_count), positiveEst: Number(u.positive_est), walkRank: u.walk_rank, moved: u.origin === 'coordinator', ...(u.origin === 'auto_new_unit' ? { auto: true } : {}),
             // Moved after the copy was made: what publishing would change.
             ...(editing && u.copied_from && Date.parse(u.added_at ?? '') > since ? { movedFrom: u.copied_from } : {}),
           }))

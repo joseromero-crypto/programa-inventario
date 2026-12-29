@@ -1,7 +1,7 @@
-// ic-cycle: saves each hub's next plan and starts it when the cycle ends. Thin wrapper: the checks live in
-// ../_shared/cycle_handler.ts (Vitest-tested); the writes are SQL functions (migration 0025).
+// ic-cycle: saves each hub's next plan, starts it when the cycle ends, and adds the racks that appear during it. Thin wrapper: the checks live in
+// ../_shared/cycle_handler.ts (Vitest-tested); the writes are SQL functions (migrations 0025 and 0026).
 //
-//   POST { action: 'save', plan } | { action: 'activate', hub_slug } with header `x-ingest-secret`
+//   POST { action: 'save', plan } | { action: 'activate', hub_slug } | { action: 'racks', hub_slug, plan_id, add, remove } with header `x-ingest-secret`
 //
 // Called by scripts/registros.mjs, never from a browser. verify_jwt = false (its own secret).
 import { createClient } from 'npm:@supabase/supabase-js@2';
