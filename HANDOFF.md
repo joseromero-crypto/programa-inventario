@@ -8,6 +8,14 @@ The sorting isn't final. Build the skeleton: the app must work from whatever dat
 coverage table and suggested move in these notes and in the spec is provisional: don't design for it, report it or ask Jose to act on it.
 He will say when the data is correct; drafts are generated then.
 
+## 2026-12-29 — The morning task also reads Registro de recepción (for mh-recibo)
+**Asked by Jose:** know which supplier orders each hub uploads by CSV and which it types, and who. **Live:** the task's instructions, the function `rec-recepcion` and the
+table `rec_recepcion` (both belong to the mh-recibo repo; nothing `ic_` changed). **Left for Jose:** push.
+- `registros.mjs recepcion pendientes | recepcion <hub> <day>`. Only rows with an entrada are sent, users without their domain. CSVs 14 days in `~/Downloads/registros-recepcion`.
+- The file names no hub or day: the shelves tell the hub (own 0.99, others 0.00), the entry times against that day's inventory file tell the day (`receptionCheck`).
+- `subir` and `recepcion` now take only a `table-data` file with their own columns: another Retool table downloaded at the same moment was once picked up and deleted.
+  A rejected reception file is renamed, never deleted.
+
 ## 2026-12-29 — Histórico and the daily save
 **Live (2026-12-29, Jose's yes):** migration 0024, the function `ic-history`, and this cycle saved: 22 days (Dec 7-28) for the 7 hubs, 15 of them final,
 equal to what the app calculates. **Left for Jose:** push.
