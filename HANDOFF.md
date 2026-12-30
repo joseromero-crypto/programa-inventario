@@ -19,7 +19,7 @@ until cycle 2 (the hubs' sheets are left alone), so the first real run is Jan 4.
 - **He is told** in the morning task's Slack message to himself, with the rack, its products, day and person. `ic_plan_log` keeps each change (`new_racks`), so how often it happens can be counted.
 - **How often**, Dec 15-28, from the daily files' positions, as the plan names racks: 12 in 5 hub-days. Zapopan 8 (M-1, M-2, M-3, M-4, M-6, M-7, M-8, A2-1 on 3 days), Condesa 3 on one day (two are
   the same name with one or two spaces), Avícola 1 that lasted a day. Contry, Cumbres, Guadalupe and San Nicolás: none.
-- **Condesa's sorting is incomplete since 2026-12-29 17:17** (uploaded with only Ambiente; the 17:13 upload was whole). It has to be uploaded again before Friday or its cycle 2 plan isn't saved.
+- Condesa's sorting was uploaded with only Ambiente on 2026-12-29 17:17 and replaced with a whole one (4,492 rows) at 18:31. The stop caught it.
 - `20261229200026_rec_recepcion.sql` is a placeholder for mh-recibo's migration.
 
 ## 2026-12-29 — Cycle 2 comes from the generator, and cycles start by themselves
