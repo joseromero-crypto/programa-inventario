@@ -10,10 +10,11 @@ He will say when the data is correct; drafts are generated then.
 
 ## 2026-12-29 — Racks that appear during a cycle
 **Asked by Jose:** every day, compare the structure with the plan; a new rack nobody has is added on the chillest day left, and he is told.
-**NOT live yet, needs his yes before Jan 4:** `npx supabase db push --remote --include-all` (0026) and `npx supabase functions deploy ic-cycle --use-api`. The script and the task already
-have it; until cycle 2 it does nothing (the hubs' sheets are left alone), and after that a new rack without 0026 is a "CICLO FALLÓ".
+**Live (2026-12-29, Jose's yes):** migration 0026 and `ic-cycle` redeployed. Checked: it refuses a wrong secret, another hub's plan and a sheet's plan; no plan changed. It does nothing
+until cycle 2 (the hubs' sheets are left alone), so the first real run is Jan 4. **Left for Jose:** push.
 - **Rules** (`src/lib/plan/newRacks.ts`): new = products with stock and no visit in the cycle. It goes to the person and day furthest below their guide with the rack added, from tomorrow on; ties: who
   walks that aisle that day, then the first day. Freezers and Carnes stay with aux_inv. One it added that leaves the sorting before its day loses its visit. No days left = next cycle.
+  The day is chosen over the whole rest of the cycle, even if it is weeks away (Jose, 2026-12-29; a limit of 5 workdays was offered).
 - **Stops:** more than 20 new racks in a day (names changed), or a sorting that places under 85% of the products with stock (`sortingProblem`).
 - **He is told** in the morning task's Slack message to himself, with the rack, its products, day and person. `ic_plan_log` keeps each change (`new_racks`), so how often it happens can be counted.
 - **How often**, Dec 15-28, from the daily files' positions, as the plan names racks: 12 in 5 hub-days. Zapopan 8 (M-1, M-2, M-3, M-4, M-6, M-7, M-8, A2-1 on 3 days), Condesa 3 on one day (two are
