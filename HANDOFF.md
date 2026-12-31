@@ -10,7 +10,7 @@ He will say when the data is correct; drafts are generated then.
 
 ## 2026-12-31 — Mapa: Contry's floor map in the app
 **Asked by Jose:** the hub's layout as a visual aid and to plan the sorting; built in the app, editable. **Only Contry: the other hubs wait** (Jose).
-**Half live (2026-12-31, Jose's yes):** migration 0027 is applied and Contry's version 1 reads fine. **Left:** redeploy `ic-admin` (until then the map can be seen but not saved), then push.
+**Live (2026-12-31, Jose's yes):** migration 0027 and `ic-admin` redeployed. Checked: Contry's version 1 reads fine and a wrong PIN is refused. **Left for Jose:** push, then the first real save.
 - **Coordinador › Mapa** (`src/pages/mapa.ts`, rules in `src/lib/mapa/`), only for a hub with a row in `ic_layouts`. Tap a rack: levels, products, who and when. Colors: products, priority 1 and 2, this week.
 - **The map holds places and codes, never products.** They come from the same tree as the Guía, so a new sorting updates it. Codes with products and no place show under "Por ubicar".
 - **Editar mapa:** aisle, one piece, or walls and rooms. Saved with the admin PIN or the hub's own; each save is a new version (`ic_layout_save`) and an old one can be brought back.
