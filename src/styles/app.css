@@ -473,6 +473,33 @@ button.ic-unit:hover{background:var(--c-surface-hover);border-color:var(--c-line
 .ic-map-check input{width:20px;height:20px;accent-color:var(--c-teal-dark)}
 .ic-map-tag{background:var(--c-surface)}
 [data-panel]{scroll-margin-top:var(--s-4)}
+.ic-map-find{position:relative;max-width:480px}
+.ic-map-hits{position:absolute;z-index:5;top:calc(100% + 4px);left:0;right:0;max-height:320px;overflow:auto;background:var(--c-white);border:1.5px solid var(--c-line);border-radius:var(--r-md)}
+.ic-map-hits button{display:flex;align-items:center;justify-content:space-between;gap:var(--s-3);width:100%;min-height:44px;padding:8px 12px;border:0;border-bottom:1px solid var(--c-line);background:none;color:var(--c-ink);font:inherit;font-size:14px;font-weight:600;text-align:left;cursor:pointer}
+.ic-map-hits button:hover,.ic-map-hits button:focus-visible{background:var(--c-surface)}
+.ic-map-hits b{white-space:nowrap}
+.ic-map-hits p{padding:12px}
+/* An estante's front: the same light teal and light red as Seguimiento's cards (asked by Jose) */
+.ic-front{display:flex;flex-direction:column;gap:var(--s-2);padding:var(--s-3) 0}
+.ic-front-box{border:solid var(--c-faint);border-width:0 3px}
+.ic-front-row{display:grid;grid-template-columns:34px minmax(0,1fr) auto;align-items:end;gap:6px;padding:6px 6px 0;border-bottom:3px solid var(--c-faint);font-size:12px;font-weight:700}
+.ic-front-row>span{align-self:center;text-align:center;color:var(--c-muted)}
+.ic-front-row>b{align-self:center;min-width:52px;text-align:right;white-space:nowrap}
+.ic-front-row>div{display:flex;gap:1px;min-width:0}
+.ic-front-row button{flex:1 1 0;min-width:0;height:30px;padding:0;border:1px solid var(--c-faint);border-radius:3px 3px 0 0;cursor:pointer}
+.ic-front .is-in{background:color-mix(in srgb,var(--c-teal) 42%,var(--c-white))}
+.ic-front .is-out{background:color-mix(in srgb,var(--c-danger) 18%,var(--c-white))}
+.ic-front .is-unknown{background:var(--c-white)}
+.ic-front-row button.is-on{outline:3px solid var(--c-ink);z-index:1;position:relative}
+.ic-front-row button:focus-visible{outline:3px solid var(--c-teal-dark);z-index:1;position:relative}
+.ic-front [data-one]{min-height:42px}.ic-front [data-one] b{color:var(--c-ink)}
+.ic-map-3d{position:relative;height:68vh;min-height:360px;border:1.5px solid var(--c-line);border-radius:var(--r-md);overflow:hidden;background:var(--c-surface)}
+.ic-map-3d canvas{display:block;touch-action:none;outline:none}
+.ic-map-3d canvas:focus-visible{outline:3px solid var(--c-teal-dark);outline-offset:-3px}
+.ic-map-3d [data-wait]{position:absolute;inset:0;display:grid;place-items:center;padding:var(--s-4);text-align:center}
+.ic-map-pad{position:absolute;right:16px;bottom:16px;width:116px;height:116px;border-radius:50%;background:color-mix(in srgb,var(--c-white) 78%,transparent);border:1.5px solid var(--c-line);touch-action:none;cursor:grab}
+.ic-map-pad[hidden]{display:none}
+.ic-map-pad i{position:absolute;left:33px;top:33px;width:48px;height:48px;border-radius:50%;background:var(--c-ink);pointer-events:none}
 @media (min-width:860px){
   .ic-map-cols{grid-template-columns:minmax(0,1fr) 320px}
   .ic-map-prods{max-height:46vh;overflow:auto}

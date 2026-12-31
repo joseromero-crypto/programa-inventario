@@ -34,17 +34,21 @@ function label(i: LayoutItem): string {
   return text(cx, y, s, Math.round(size), cls, turned);
 }
 
-/** The text on a piece: a rack in a row says only its number, its aisle's letter goes on top. */
+/** Names saved before the app said estante. */
+const said = (l: string | undefined) => l?.replace(/\brack(s?)\b/gi, 'Estante$1');
+
+/** The text on a piece: an estante in a row says only its number, its aisle's letter goes on top. */
 export function nameOf(i: LayoutItem): string {
   if (i.k === 'rack' || i.k === 'freezer') return i.c === undefined ? (i.l ?? '?') : rowOf(i) === null ? i.c : numberOf(i);
-  return i.l ?? '';
+  return said(i.l) ?? '';
 }
 
 /** How a screen reader and the panel call it. */
 export function titleOf(i: LayoutItem): string {
-  const kind = i.k === 'rack' ? 'Rack' : i.k === 'freezer' ? 'Congelador' : i.k === 'door' ? 'Puerta' : i.k === 'room' ? 'Cuarto' : i.k === 'text' ? 'Texto' : '';
+  const kind = i.k === 'rack' ? 'Estante' : i.k === 'freezer' ? 'Congelador' : i.k === 'door' ? 'Puerta' : i.k === 'room' ? 'Cuarto' : i.k === 'text' ? 'Texto' : '';
   if (i.k === 'rack' || i.k === 'freezer') return `${kind} ${i.c ?? (i.l && i.l !== '?' ? i.l : 'sin código')}${i.t === 'frio' ? ' (refrigerado)' : ''}`;
-  return i.l && i.l !== kind ? (kind ? `${kind}: ${i.l}` : i.l) : kind || 'Mueble';
+  const l = said(i.l);
+  return l && l !== kind ? (kind ? `${kind}: ${l}` : l) : kind || 'Mueble';
 }
 
 export interface DrawOpts {

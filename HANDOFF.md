@@ -8,6 +8,17 @@ The sorting isn't final. Build the skeleton: the app must work from whatever dat
 coverage table and suggested move in these notes and in the spec is provisional: don't design for it, report it or ask Jose to act on it.
 He will say when the data is correct; drafts are generated then.
 
+## 2026-12-31 — Mapa: an estante's front with its stock, 3D and search
+**Asked by Jose:** front view with stock colors, 2D by default and 3D as a button. **Wording: never "rack" in the app; pasillo, estante, nivel.** No database or function change. **Left for Jose:** push.
+- **Front** (`src/lib/mapa/front.ts`, tested): one box per product, by level, light teal with stock and light red without; "3 de 9" per level. Stock is the hub's total, so a product in two places counts in both.
+  Out of stock doesn't mean old: that needs the date it last had stock, which isn't shown.
+- **3D** (`src/lib/mapa/scene.ts`, three.js 0.147, loaded only when asked): whole, from above, or walking (keys, or the round control on a phone). Saved map, current sorting. Freezers are closed boxes.
+- **Photos** come packed in `public/mapa-3d` (12 MB, all of Masterview on 2026-12-31). A newer product is a plain box until `scripts/fotos3d.py` is run again.
+- **How many times a photo repeats is only filling:** the level's width is split evenly among its products and each photo repeats while it fits, up to 5. Not stock, not sales. The sorting has no left-to-right position.
+- **Planogram:** example of G-2 read from Jose's photo in `docs/planograma-g2.html`. A real one needs each product's position and fronts, which nobody has recorded.
+- The live map is at version 2: Jose's first real save worked.
+- Checked with the real sorting on computer and phone sizes, opening the screen directly (no PIN here); not on a real phone.
+
 ## 2026-12-31 — Hub PINs of 4 digits
 **Asked by Jose:** the coordinator's PIN takes 4 to 12 digits (was 6 to 12). Changed in the screen and in `ic-admin`; PINs already set still work.
 **Live (2026-12-31, Jose's yes):** `ic-admin` redeployed; a wrong PIN is still refused. **Left for Jose:** push, for the screen.

@@ -6,6 +6,7 @@ import type { ProductRow, Structure } from '../src/lib/estructura/tree';
 import { contentOf, contentsOf, pendingPlaces, steps, weekState } from '../src/lib/mapa/contents';
 import { drawMap } from '../src/lib/mapa/draw';
 import * as edit from '../src/lib/mapa/edit';
+import { facesOf, facing, frontOf, heightOf, wallParts } from '../src/lib/mapa/front';
 
 const rack = (id: string, c: string | undefined, x: number, y: number, more: Partial<LayoutItem> = {}): LayoutItem => ({ id, k: 'rack', x, y, w: 45, h: 90, ...(c ? { c } : {}), ...more });
 const row = [rack('1', 'D-1', 0, 180), rack('2', 'D-2', 0, 90), rack('3', 'D-10', 0, 0)];
@@ -122,5 +123,46 @@ describe('editing', () => {
     const svg = drawMap([rack('1', undefined, 0, 0, { l: '<img src=x>' })], { selected: new Set(), mode: null });
     expect(svg).not.toContain('<img');
     expect(svg).toContain('data-id="1"');
+  });
+});
+
+describe('front of an estante', () => {
+  const p = (id: string, qty: number | null) => ({ id, name: id, qty }) as ProductRow;
+  it('goes from the top level down, with what has stock; products with no level go last', () => {
+    const rows = frontOf({ levels: [{ title: 'Sin nivel', products: [p('d', 1)] }, { title: 'Nivel 1', products: [p('a', 3), p('b', 0)] }, { title: 'Nivel 10', products: [p('c', null)] }, { title: 'Nivel 2', products: [p('e', -1)] }] }, false);
+    expect(rows.map((r) => [r.label, r.level, r.inStock, r.products.length])).toEqual([['10', 10, 0, 1], ['2', 2, 0, 1], ['1', 1, 1, 2], ['', null, 1, 1]]);
+  });
+  it('a freezer keeps its order and says estante and nivel', () => {
+    const rows = frontOf({ levels: [{ title: 'Estante 1, nivel 2', products: [p('a', 1)] }, { title: 'Estante 2, nivel 1', products: [p('b', 1)] }] }, true);
+    expect(rows.map((r) => [r.label, r.level])).toEqual([['1.2', null], ['2.1', null]]);
+  });
+  it('estimates the height from the content', () => {
+    expect(heightOf('Agua 1.5L')).toBeCloseTo(29.76, 1);
+    expect(heightOf('Salsa 680g')).toBeLessThan(heightOf('Salsa 1kg'));
+    expect(heightOf('Elote blanco')).toBe(14);
+  });
+  it('repeats a product while it fits, up to 5, and never leaves its share of the level', () => {
+    for (const [w, h, shape, n] of [[7, 20, 0.3, 1], [86, 20, 0.3, 5], [20, 20, 0.3, 2], [5, 20, 3, 1]] as const) {
+      const f = facesOf(10, w, h, shape);
+      expect(f).toHaveLength(n);
+      expect(Math.min(...f.map((x) => x.x - x.w / 2))).toBeGreaterThanOrEqual(10);
+      expect(Math.max(...f.map((x) => x.x + x.w / 2))).toBeLessThanOrEqual(10 + w);
+    }
+  });
+  it('faces the side with more free floor', () => {
+    const room: LayoutItem = { id: 'r', k: 'room', x: 0, y: 0, w: 1000, h: 500 };
+    const a = rack('a', 'D-1', 100, 100);
+    expect(facing(a, [room, a, rack('b', 'E-1', 145, 100)])).toEqual({ side: -1, free: 100 });
+    expect(facing(a, [room, a, rack('b', 'E-1', 300, 100)])).toEqual({ side: 1, free: 155 });
+  });
+  it('a door opens its wall', () => {
+    const door: LayoutItem = { id: 'd', k: 'door', x: 100, y: -5, w: 90, h: 14 };
+    expect(wallParts(true, 0, 0, 500, [door])).toEqual([[0, 100], [190, 500]]);
+    expect(wallParts(true, 300, 0, 500, [door])).toEqual([[0, 500]]);
+  });
+  it('never says rack', () => {
+    const m = drawMap([rack('1', 'D-1', 0, 0), { id: 'x', k: 'x', x: 0, y: 0, w: 200, h: 50, l: 'Rack' }], { selected: new Set(), mode: 'piece' });
+    expect(m.replace(/ic-map-rack/g, '')).not.toMatch(/rack/i);
+    expect(m).toContain('Estante D-1');
   });
 });
