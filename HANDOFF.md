@@ -10,7 +10,7 @@ He will say when the data is correct; drafts are generated then.
 
 ## 2026-12-31 — Hub PINs of 4 digits
 **Asked by Jose:** the coordinator's PIN takes 4 to 12 digits (was 6 to 12). Changed in the screen and in `ic-admin`; PINs already set still work.
-**Left:** redeploy `ic-admin` (until then the server still refuses fewer than 6), and Jose's push.
+**Live (2026-12-31, Jose's yes):** `ic-admin` redeployed; a wrong PIN is still refused. **Left for Jose:** push, for the screen.
 
 ## 2026-12-31 — Mapa: Contry's floor map in the app
 **Asked by Jose:** the hub's layout as a visual aid and to plan the sorting; built in the app, editable. **Only Contry: the other hubs wait** (Jose).
