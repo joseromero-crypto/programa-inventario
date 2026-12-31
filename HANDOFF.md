@@ -33,7 +33,7 @@ He will say when the data is correct; drafts are generated then.
 - **Editar mapa:** aisle, one piece, or walls and rooms. Saved with the admin PIN or the hub's own; each save is a new version (`ic_layout_save`) and an old one can be brought back.
   If someone else saved meanwhile, it is refused. Unsaved changes live in memory only.
 - **A letter can be used by every category** (Jose): a code's carnes (dairy, deli, Calii Fresh) are in a cold room, its abarrotes on the aisle's estante. The map splits by category, not by temperature:
-  a place marked `t: 'frio'` holds the carnes, any other holds the rest (or everything, if the code only has carnes). A's carnes are in Lácteos; B's are in Hierbas, and Q's are still to be told.
+  a place marked `t: 'frio'` holds the carnes, any other holds the rest (or everything, if the code only has carnes). A's carnes are in Lácteos; B's are in Hierbas. Q's carnes are in Lácteos too, but their Q code in the sorting is wrong (Jose, 2026-12-31): don't place them, they leave Por ubicar when the sorting is corrected.
   What has no place shows in Por ubicar as "B-3 refrigerado". Refrigerated places take their visits from the cold room's two halves. **Left for Jose:** put B-1 and B-3 refrigerado in Hierbas, with the editor.
 - **Draft 1** comes from the cameras and Jose's corrections; sizes are estimates. `docs/mapa-contry.html` is the prototype it was converted from.
 - **To check at the hub:** codes of the three freezers without one (B07, B14 and B16 are left), whether pads are on G-9, the Q rack across from Q-1 and Q-2, O's numbers, P's order, B11.
