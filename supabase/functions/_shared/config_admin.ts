@@ -8,7 +8,7 @@ const ROLE_KEYS = ['aux_inv', 'lider_am', 'lider_pm', 'aux_rec', 'aux_cal'];
 export const MAX_RULES = 40;
 export const MAX_PICKS = 1000;
 export const MAX_DAY_SKUS = 2000;
-export const PIN_RE = /^\d{6,12}$/;
+export const PIN_RE = /^\d{4,12}$/;
 
 export interface PriorityRuleRow { level: 1 | 2; tiers: string[]; max_days: number | null; suppliers: string[] }
 export interface PriorityPickRow { kind: 'sku' | 'rack'; key: string; mode: 'include' | 'exclude' }
@@ -145,7 +145,7 @@ export function parseConfigRequest(b: Record<string, unknown>): ConfigAction | s
       case 'save_location_rules':
         return { action: 'save_location_rules', hub_slug, rules: unique(list(b.rules, 'Reglas', 300).map(locationRule), (r) => String(r.priority), 'Dos reglas tienen el mismo orden.') };
       case 'set_hub_pin': {
-        if (b.pin !== null && (typeof b.pin !== 'string' || !PIN_RE.test(b.pin))) fail('El PIN del hub debe tener de 6 a 12 números.');
+        if (b.pin !== null && (typeof b.pin !== 'string' || !PIN_RE.test(b.pin))) fail('El PIN del hub debe tener de 4 a 12 números.');
         return { action: 'set_hub_pin', hub_slug, pin: b.pin as string | null };
       }
       case 'solve_flag':

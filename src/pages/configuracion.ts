@@ -245,12 +245,12 @@ async function onSaveRules(box: HTMLElement, st: State): Promise<void> {
 async function onPin(box: HTMLElement, st: State, set: boolean): Promise<void> {
   const done = await pinDialog({
     title: set ? 'PIN del coordinador' : 'Quitar PIN',
-    text: set ? `De 6 a 12 números. Solo sirve para ${st.hub.display_name}. Guárdalo: la app no lo puede mostrar después.` : `El coordinador de ${st.hub.display_name} ya no podrá guardar cambios.`,
+    text: set ? `De 4 a 12 números. Solo sirve para ${st.hub.display_name}. Guárdalo: la app no lo puede mostrar después.` : `El coordinador de ${st.hub.display_name} ya no podrá guardar cambios.`,
     confirm: set ? 'Guardar PIN' : 'Quitar',
     fieldsHtml: set ? '<label class="c-field"><span class="c-label">PIN nuevo del hub</span><input class="c-input c-input--sm" name="hubpin" type="password" inputmode="numeric" autocomplete="new-password" maxlength="12"></label>' : undefined,
     run: async (pin, modal) => {
       const value = set ? modal.querySelector<HTMLInputElement>('input[name="hubpin"]')!.value.trim() : null;
-      if (value !== null && !/^\d{6,12}$/.test(value)) throw new Error('El PIN nuevo debe tener de 6 a 12 números.');
+      if (value !== null && !/^\d{4,12}$/.test(value)) throw new Error('El PIN nuevo debe tener de 4 a 12 números.');
       await setHubPin(pin, st.hub.hub_slug, value);
     },
   });

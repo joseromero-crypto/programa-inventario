@@ -90,7 +90,8 @@ describe('configuration requests', () => {
     expect(parse({ action: 'copy_priorities', to: ['mh-contry'] })).toBe('No se puede copiar un hub sobre sí mismo.');
     expect(parse({ action: 'save_schedule', ...DAYS, roles: [{ role: 'aux_inv', capacity_by_day: [1, 2] }] })).toBe('Capacidad: faltan días');
     expect(parse({ action: 'save_location_rules', rules: [{ priority: 1, match_regex: '([', kind: 'ignore', active: true }] })).toBe('Regla 1: la expresión no es válida');
-    expect(typeof parse({ action: 'set_hub_pin', pin: '1234' })).toBe('string');
+    expect(typeof parse({ action: 'set_hub_pin', pin: '123' })).toBe('string');
+    expect(typeof parse({ action: 'set_hub_pin', pin: '1234' })).not.toBe('string');
   });
 });
 

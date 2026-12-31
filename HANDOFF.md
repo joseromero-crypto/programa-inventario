@@ -8,6 +8,10 @@ The sorting isn't final. Build the skeleton: the app must work from whatever dat
 coverage table and suggested move in these notes and in the spec is provisional: don't design for it, report it or ask Jose to act on it.
 He will say when the data is correct; drafts are generated then.
 
+## 2026-12-31 — Hub PINs of 4 digits
+**Asked by Jose:** the coordinator's PIN takes 4 to 12 digits (was 6 to 12). Changed in the screen and in `ic-admin`; PINs already set still work.
+**Left:** redeploy `ic-admin` (until then the server still refuses fewer than 6), and Jose's push.
+
 ## 2026-12-31 — Mapa: Contry's floor map in the app
 **Asked by Jose:** the hub's layout as a visual aid and to plan the sorting; built in the app, editable. **Only Contry: the other hubs wait** (Jose).
 **Live (2026-12-31, Jose's yes):** migration 0027 and `ic-admin` redeployed. Checked: Contry's version 1 reads fine and a wrong PIN is refused. **Left for Jose:** push, then the first real save.
@@ -338,7 +342,7 @@ Saved plans are not changed (Contry's old draft keeps its old layers).
 - **Plan**: priority racks every week, cold room in two halves, the "SKUs con prioridad muy separados" alert.
 - **Locations**: Carnes not frozen = cold room in any aisle; codes with no rule are aisles with their own racks. No more "Sin identificar".
 - **Condesa:** B1–B4 are room-temperature aisles (247 products) and B01–B10 are freezers. The old rule joined them; 0011 separates them.
-- **Hub PINs:** 6–12 digits, hashed, locked 15 min after 10 misses. They save capacities, days and plan moves of their own hub only.
+- **Hub PINs:** 4–12 digits (6–12 until 2026-12-31), hashed, locked 15 min after 10 misses. They save capacities, days and plan moves of their own hub only.
   Saving or activating a plan and the weekly close still need the admin PIN.
 
 **Level 1 covered with 150 slots, one priority day / two** (real data; totals match the spec table):
