@@ -8,6 +8,15 @@ The sorting isn't final. Build the skeleton: the app must work from whatever dat
 coverage table and suggested move in these notes and in the spec is provisional: don't design for it, report it or ask Jose to act on it.
 He will say when the data is correct; drafts are generated then.
 
+## 2026-12-31 — Registro de recepción: a day can be empty
+**Found by Jose:** Retool's Registro de recepción files a transfer under the day the CH sent it; Registro de inventario, under the day the hub received it. FyV, carnes and the rest
+of the cold arrive the same day, suppliers have no envío, abarrotes arrive 1 to 5 days later (917 of 979 dry ones; 0 of 1,351 cold ones).
+- MH Guadalupe Dec 27 (a Sunday) only received abarrotes sent on Saturday, so its file has no entradas and was rejected twice. **Now** (`emptyDay` in `scripts/registros.mjs`) a file
+  with no entradas is accepted only if everything received that day is dry and in a CH's salida of the 7 days before. That day is loaded, empty.
+- CH CDMX isn't among our files, so an empty day of Condesa whose abarrotes came from there would still be rejected.
+- Each file is downloaded once, the next morning: a transfer received later isn't in it. Supplier orders, what mh-recibo needs, are almost never late (4 of 2,042).
+- **Left for Jose:** push.
+
 ## 2026-12-29 — Racks that appear during a cycle
 **Asked by Jose:** every day, compare the structure with the plan; a new rack nobody has is added on the chillest day left, and he is told.
 **Live (2026-12-29, Jose's yes):** migration 0026 and `ic-cycle` redeployed. Checked: it refuses a wrong secret, another hub's plan and a sheet's plan; no plan changed. It does nothing

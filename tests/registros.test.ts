@@ -1,7 +1,7 @@
 // The morning task's script: which files are missing, and never sending an old download.
 import { describe, expect, it } from 'vitest';
 // @ts-expect-error plain JS script
-import { entriesOf, isInventory, isReception, justDownloaded, missing, receptionCheck, receptionRows, sameHub, shelvesOf, stockOf } from '../scripts/registros.mjs';
+import { emptyDay, entriesOf, isInventory, isReception, justDownloaded, missing, receptionCheck, receptionRows, sameHub, sentOf, shelvesOf, stockOf } from '../scripts/registros.mjs';
 
 describe('registros.mjs', () => {
   const hubs = [{ hub_slug: 'a', display_name: 'A', workdays: [1, 2, 3, 4, 5] }, { hub_slug: 'b', display_name: 'B', workdays: [2, 3, 4, 5] }];
@@ -50,7 +50,19 @@ describe('registros.mjs', () => {
       expect(receptionCheck(file('2030-01-09'), 'a', '2030-01-10', shelves, inv)).toMatch(/antes del/);
       expect(receptionCheck(file('2030-01-11'), 'a', '2030-01-10', shelves, inv)).toMatch(/ninguna entrada/);
       expect(receptionCheck(file('2030-01-10').split('\n').slice(0, 9).join('\n'), 'a', '2030-01-10', shelves, inv)).toMatch(/solo trae 8 de 13/);
-      expect(receptionCheck(file('2030-01-10').replace(/2030-01-10T[^,]*,[^,]*/g, ','), 'a', '2030-01-10', shelves, inv)).toMatch(/ninguna entrada/);
+    });
+    it('accepts a day with no entradas only if all the hub received is abarrotes the CH sent before', () => {
+      const none = file('2030-01-10').replace(/2030-01-10T[^,]*,[^,]*/g, ',');
+      const day = (rows: string[]) => ['sku,Temp,Actualización recepción,Actualización salida', ...rows].join('\n');
+      const sent = sentOf(day(['S1,Ambiente,,2030-01-09', 'S2,24,,2030-01-09', 'S3,4,,2030-01-09', 'S4,Ambiente,,']));
+      expect([...sent]).toEqual(['S1', 'S2', 'S3']);
+      const dry = ['S1,Ambiente,2030-01-10,', 'S2,24,2030-01-10,', 'S9,4,,'];
+      expect(emptyDay(day(dry), sent)).toBe('');
+      expect(emptyDay(day([...dry, 'S3,4,2030-01-10,']), sent)).toMatch(/1 de frío, 0 sin salida/);
+      expect(emptyDay(day([...dry, 'S4,Ambiente,2030-01-10,']), sent)).toMatch(/0 de frío, 1 sin salida/); // a supplier's
+      expect(receptionCheck(none, 'a', '2030-01-10', shelves, inv, '')).toBe('');
+      expect(receptionCheck(none, 'a', '2030-01-10', shelves, inv, 'no')).toBe('no');
+      expect(receptionCheck(none, 'b', '2030-01-10', shelves, inv, '')).toMatch(/filtro Hub/); // still has to be the hub's file
     });
   });
 });

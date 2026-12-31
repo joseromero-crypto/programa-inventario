@@ -46,6 +46,7 @@ Both Retool screens also SAVE data: never click or type in the table, never pres
      The "min. fecha" columns follow today here, not the chosen day: don't use them.
    - Click the download icon of the big table (top right of it, not the one of the small Recepciones panel), wait 6 s, and run
      `node scripts/registros.mjs recepcion <hub_slug> <YYYY-MM-DD>` before the next one. CARGADO = done. RECHAZADO = it says which filter to check; repeat once, then leave it.
+     "Día vacío" is fine: the hub only received abarrotes the CH had sent on an earlier day.
    - Close the tab and run `node scripts/registros.mjs recepcion pendientes` again.
 7. The cycle. Do it every day, even if some file failed: run `node scripts/registros.mjs ciclo` once. It prepares and starts each hub's next cycle, and gives a day to the
    racks that are new in the sorting. "CICLO FALLÓ" = a failure (don't repeat it). "ESTANTE NUEVO" and "ESTANTE QUITADO" are news for Jose, not failures.

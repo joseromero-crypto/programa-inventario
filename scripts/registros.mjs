@@ -27,6 +27,8 @@
 // typed. Only the rows with an entrada go to its Edge Function rec-recepcion (table rec_recepcion), with the user name without
 // @calii.com. The whole CSV stays 14 days in ~/Downloads/registros-recepcion/<day>/<hub>.csv. That file names no hub or day, so
 // both are checked here first (`receptionCheck`); nothing doubtful is sent.
+// It files a transfer under the day the CH sent it, and the inventory under the day the hub received it. FyV, carnes and the rest of the
+// cold arrive the same day; abarrotes 1 to 5 days later. So a day with only abarrotes from the CH has no entradas here (`emptyDay`).
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -42,6 +44,8 @@ const LOOK_BACK = 21; // days
 const KEEP_DAYS = 14;
 const START = '2026-12-07'; // Semana 1 of the hubs' programs: nothing before it is used
 const FRESH_MS = 3 * 60_000;
+const DRY = ['Ambiente', '24']; // «Temp» of abarrotes
+const SENT_BACK = 7; // days before, to look for the CH's salida (up to 5 seen, 2026-12-31)
 
 const isDay = (d) => /^\d{4}-\d{2}-\d{2}$/.test(d ?? '') && !Number.isNaN(Date.parse(`${d}T12:00:00Z`));
 const addDays = (d, n) => new Date(Date.parse(`${d}T12:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
@@ -121,10 +125,24 @@ export const shelvesOf = (csv) => new Map(records(csv).filter((r) => r.sku && r[
 /** Every entrada of a Registro de inventario or recepción, as "sku time": both show the same time for the same entrada. */
 export const entriesOf = (csv) => new Set(records(csv).filter((r) => r['Actualización recepción']).map((r) => `${r.sku} ${r['Actualización recepción'].slice(0, 19)}`));
 
+/** sku of every salida of a CH's Registro de inventario. */
+export const sentOf = (csv) => new Set(records(csv).filter((r) => r['Actualización salida']).map((r) => r.sku));
+
+/** Can the reception file of a day be empty? Only if all the hub received that day (its inventory file) is abarrotes that a CH sent on an
+ *  earlier day (sent: their skus). Suppliers bring abarrotes too, so being dry isn't enough. → '' or why not. Pure. */
+export function emptyDay(inventory, sent) {
+  const got = records(inventory).filter((r) => r['Actualización recepción']);
+  const cold = got.filter((r) => !DRY.includes(r.Temp)).length;
+  const unsent = got.filter((r) => !sent.has(r.sku)).length;
+  if (!cold && !unsent) return '';
+  return `el archivo no trae entradas y el Registro de inventario de ese día tiene ${got.length} (${cold} de frío, ${unsent} sin salida de un CH en los ${SENT_BACK} días anteriores): revisa la fecha y que Categoría esté en Todos`;
+}
+
 /** Is this «Registro de recepción» of `hub` and `day`? The file doesn't say. shelves: hub → shelves of its inventory file; entries: the
  *  entradas of the hub's inventory of that day. Hub: its shelves (own 0.99, others 0.00, measured 2026-12-29). Day: nothing is entered
- *  before the day it was asked for (later is normal), and what was entered that day is in that day's inventory. → '' or why not. Pure. */
-export function receptionCheck(csv, hub, day, shelves, entries) {
+ *  before the day it was asked for (later is normal), and what was entered that day is in that day's inventory. empty: what `emptyDay` says,
+ *  for a file with no entradas. → '' or why not. Pure. */
+export function receptionCheck(csv, hub, day, shelves, entries, empty) {
   const own = shelves.get(hub);
   if (!own) return 'no hay un Registro de inventario del hub para comparar';
   const mine = shelvesOf(csv);
@@ -133,6 +151,7 @@ export function receptionCheck(csv, hub, day, shelves, entries) {
   if (same < 0.5 || same - best < 0.3) return `las posiciones no son las del hub (${Math.round(same * 100)}% iguales, otro hub ${Math.round(best * 100)}%): revisa el filtro Hub`;
   if (mine.size < own.size * 0.8) return `solo trae ${mine.size} de ${own.size} productos: Categoría y Proveedor deben estar en Todos y Buscar vacío`;
   const mineIn = [...entriesOf(csv)];
+  if (!mineIn.length) return empty;
   const before = mineIn.filter((e) => e.split(' ').at(-1).slice(0, 10) < day).length;
   if (before > mineIn.length * 0.05) return `${before} de ${mineIn.length} entradas son de antes del ${day}: revisa la fecha`;
   if (entries.size >= 10 && !mineIn.some((e) => entries.has(e))) return `ninguna entrada coincide con las ${entries.size} del Registro de inventario del ${day}: revisa la fecha y que Categoría esté en Todos`;
@@ -236,6 +255,13 @@ async function recepcionPendientes() {
   if (list.length > REC_MAX) console.log(`(${list.length - REC_MAX} más, para los próximos días)`);
 }
 
+/** What the CHs sent in the days before `day`. */
+function sentBefore(day) {
+  const files = Array.from({ length: SENT_BACK }, (_, i) => join(DIR, addDays(day, -i - 1))).filter((d) => existsSync(d))
+    .flatMap((d) => readdirSync(d).filter((f) => /^ch-.*\.csv$/.test(f) && existsSync(join(d, f.replace(/csv$/, 'ok')))).map((f) => join(d, f)));
+  return new Set(files.flatMap((f) => [...sentOf(readFileSync(f, 'utf8'))]));
+}
+
 async function recepcion(hub, day) {
   const to = await take(REC_DIR, hub, day, isReception);
   const csv = readFileSync(to, 'utf8');
@@ -244,7 +270,8 @@ async function recepcion(hub, day) {
   let filas;
   try {
     filas = receptionRows(csv);
-    const why = receptionCheck(csv, hub, day, references(day, shelvesOf, [0]), entriesOf(readFileSync(inv, 'utf8')));
+    const stock = readFileSync(inv, 'utf8');
+    const why = receptionCheck(csv, hub, day, references(day, shelvesOf, [0]), entriesOf(stock), filas.length ? '' : emptyDay(stock, sentBefore(day)));
     if (why) throw new Error(why);
   } catch (e) {
     renameSync(to, to.replace(/csv$/, `rechazado-${Date.now()}.csv`)); // kept, but not reused by the retry
@@ -257,7 +284,7 @@ async function recepcion(hub, day) {
   if (!res.ok) throw new Error(`RECHAZADO ${hub} ${day} (${res.status}): ${data.error ?? 'sin detalle'}`);
   writeFileSync(to.replace(/csv$/, 'ok'), `${JSON.stringify(data)}\n`);
   const via = (v) => filas.filter((f) => f[7] === v && !f[9]).length;
-  console.log(`CARGADO ${hub} ${day}: ${filas.length} entradas (de proveedor: ${via('csv')} por CSV, ${via('mano')} a mano)`);
+  console.log(`CARGADO ${hub} ${day}: ${filas.length} entradas (de proveedor: ${via('csv')} por CSV, ${via('mano')} a mano)${filas.length ? '' : '. Día vacío: lo recibido ese día son abarrotes que el CH envió antes'}`);
   prune(REC_DIR);
 }
 
