@@ -1,6 +1,7 @@
 // Runs every migration on PGlite (in-memory Postgres) and checks 0006 (plan storage) and 0007.
 // Shared tables (mv_*) and Supabase roles are stubbed: only their shape matters here.
 import { PGlite } from '@electric-sql/pglite';
+import { parseLayout } from '../supabase/functions/_shared/layout';
 import { beforeAll, describe, expect, it } from 'vitest';
 
 const files = import.meta.glob('../supabase/migrations/*.sql', { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
@@ -757,5 +758,24 @@ describe('new racks during a cycle on PGlite (0026)', () => {
     expect(await sync(id, [], ['A-2', 'N-1'], '2034-05-01')).toEqual({ added: 0, removed: 1 });
     expect((await db.query(`select 1 from public.ic_plan_log where plan_id = $1 and action = 'new_racks'`, [id])).rows).toHaveLength(2);
     expect(await one(`select has_function_privilege('anon', 'public.ic_plan_new_racks(jsonb, date)', 'execute') a`)).toEqual({ a: false });
+  });
+});
+
+describe('floor maps on PGlite (0027)', () => {
+  const save = async (hub: string, base: number) => (await one<{ r: unknown }>(`select public.ic_layout_save($1, $2, '{"items":[{"id":"1"}]}'::jsonb, 'test') r`, [hub, base])).r;
+
+  it('starts with a valid map for Contry and no other hub', async () => {
+    const { rows } = await db.query<{ hub_slug: string; layout: unknown }>(`select hub_slug, layout from public.ic_layouts`);
+    expect(rows.map((r) => r.hub_slug)).toEqual(['mh-contry']);
+    expect(parseLayout(rows[0]!.layout)).toEqual(rows[0]!.layout);
+  });
+  it('each save is a new version, never over someone else\'s, and only through the service', async () => {
+    expect(await save('mh-contry', 1)).toEqual({ ok: true, version: 2 });
+    await expect(save('mh-contry', 1)).rejects.toThrow('IC_LAYOUT_CHANGED');
+    await expect(save('mh-cumbres', 1)).rejects.toThrow('IC_LAYOUT_MISSING');
+    await expect(save('nada', 1)).rejects.toThrow('IC_HUB_UNKNOWN');
+    expect(await one(`select count(*)::int n from public.ic_layouts`)).toEqual({ n: 2 });
+    expect(await one(`select detail from public.ic_config_log where action = 'layout_save'`)).toEqual({ detail: { version: 2 } });
+    expect(await one(`select has_function_privilege('anon', 'public.ic_layout_save(text, int, jsonb, text)', 'execute') f, has_table_privilege('anon', 'public.ic_layouts', 'insert') i, has_table_privilege('anon', 'public.ic_layouts', 'select') s`)).toEqual({ f: false, i: false, s: true });
   });
 });

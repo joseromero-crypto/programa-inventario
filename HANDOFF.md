@@ -8,6 +8,19 @@ The sorting isn't final. Build the skeleton: the app must work from whatever dat
 coverage table and suggested move in these notes and in the spec is provisional: don't design for it, report it or ask Jose to act on it.
 He will say when the data is correct; drafts are generated then.
 
+## 2026-12-31 — Mapa: Contry's floor map in the app
+**Asked by Jose:** the hub's layout as a visual aid and to plan the sorting; built in the app, editable. **Only Contry: the other hubs wait** (Jose).
+**Not live yet:** apply migration 0027, then redeploy `ic-admin`, then push. Until 0027 is applied the screen simply doesn't appear.
+- **Coordinador › Mapa** (`src/pages/mapa.ts`, rules in `src/lib/mapa/`), only for a hub with a row in `ic_layouts`. Tap a rack: levels, products, who and when. Colors: products, priority 1 and 2, this week.
+- **The map holds places and codes, never products.** They come from the same tree as the Guía, so a new sorting updates it. Codes with products and no place show under "Por ubicar".
+- **Editar mapa:** aisle, one piece, or walls and rooms. Saved with the admin PIN or the hub's own; each save is a new version (`ic_layout_save`) and an old one can be brought back.
+  If someone else saved meanwhile, it is refused. Unsaved changes live in memory only.
+- **Contry's A-1 to A-5 are two places** (the aisle and Lácteos): each piece says which part of the code it holds, dry or refrigerated (`t`). The lasting fix is a letter of its own for Lácteos.
+- **Draft 1** comes from the cameras and Jose's corrections; sizes are estimates. `docs/mapa-contry.html` is the prototype it was converted from.
+- **To check at the hub:** codes of the three freezers without one (B07, B14 and B16 are left), whether pads are on G-9, the Q rack across from Q-1 and Q-2, O's numbers, P's order, B11.
+- Checked in the browser with the real sorting and a simulated save, on computer and phone; tests cover the SQL. The real save hasn't run.
+- **Another hub later:** insert its version 1 in a migration (it can be one room); everything else is done in the editor.
+
 ## 2026-12-31 — Registro de recepción: a day can be empty
 **Found by Jose:** Retool's Registro de recepción files a transfer under the day the CH sent it; Registro de inventario, under the day the hub received it. FyV, carnes and the rest
 of the cold arrive the same day, suppliers have no envío, abarrotes arrive 1 to 5 days later (917 of 979 dry ones; 0 of 1,351 cold ones).

@@ -10,6 +10,7 @@ export type View =
   | { name: 'admin' }
   | { name: 'plan'; hub: HubRef }
   | { name: 'estructura'; hub: HubRef }
+  | { name: 'mapa'; hub: HubRef }
   /** admin: opened from Administración, with the hub selector on top. */
   | { name: 'prioridades'; hub: HubRef; admin?: boolean }
   | { name: 'configuracion'; hub: HubRef; admin?: boolean }

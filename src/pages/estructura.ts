@@ -99,7 +99,7 @@ function toggle(b: HTMLButtonElement, w: View): void {
 const roleName = (t: Tracking, role: string) => t.roles.find((r) => r.role_key === role)?.label ?? (role === 'extra' ? 'Coordinador' : role);
 
 /** A closed rack's line. A rack split by level has a last round per level: those show when it's opened. */
-function planLine(list: Assigned[], t: Tracking): string {
+export function planLine(list: Assigned[], t: Tracking): string {
   if (!list.length) return '';
   const v = shownVisit(list, t);
   const last = list.length === 1 ? list[0]!.last : null;
@@ -113,7 +113,7 @@ function planLine(list: Assigned[], t: Tracking): string {
 const STATUS = { done: 'Hecho', missed: 'No hecho', gone: 'No está en el sorting' };
 
 /** Every visit of an opened rack. Split by level it can be 13 visits, so those wait behind one more tap. */
-function planDetail(list: Assigned[], t: Tracking): string {
+export function planDetail(list: Assigned[], t: Tracking): string {
   if (!list.length) return '';
   const ul = `<ul class="ic-asg-list">${list.map((a) => {
     const visits = a.unit.visits.map((v) => {
@@ -148,6 +148,6 @@ function levels(a: AisleNode, r: RackNode, w: View): string {
 
 export const qtyText = (qty: number | null, unit: string | null): string => (qty === null ? 'sin dato' : `${qty.toLocaleString('es-MX', { maximumFractionDigits: 1 })}${unit ? ` ${unit}` : ''}`);
 
-const product = (p: ProductRow) => `
+export const product = (p: ProductRow) => `
   <li><span class="ic-pick-name">${esc(p.name)}<span class="ic-when">${esc(p.sku ?? 'no está en Masterview')}</span></span>
     <span class="ic-prod-end">${p.level ? `<span class="c-tag c-tag--on-white">prioridad ${p.level}${p.confirmedWith ? ` · con ${p.confirmedWith}` : ''}</span>` : ''}<b class="c-num ic-nowrap${p.qty === null ? ' ic-muted' : ''}">${esc(qtyText(p.qty, p.unit))}</b></span></li>`;

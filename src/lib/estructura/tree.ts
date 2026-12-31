@@ -27,6 +27,10 @@ export interface ProductRow {
   /** Last confirmed quantity. null = unknown. */
   qty: number | null;
   level: 1 | 2 | null;
+  /** Its level counts in the totals: with stock, and confirmed on this rack. */
+  counts: boolean;
+  /** Refrigerated or frozen. */
+  cold: boolean;
   /** Why its level isn't counted on this rack. */
   confirmedWith: 'frescos' | 'congeladores' | null;
 }
@@ -107,13 +111,13 @@ export function buildStructure(norm: Pick<Normalized, 'units' | 'unplaced'>, lis
     const elsewhere = where === 'rack' && (k.temp !== 'ambient' || k.category === 'carnes');
     const id = idOf(k);
     const level = p?.level ?? null;
+    const counts = level !== null && k.positive > 0 && !elsewhere;
     return {
-      k, id, level,
-      counts: level !== null && k.positive > 0 && !elsewhere,
+      k, id, level, counts,
       noRack: where === 'noRack',
       noPosition: where === 'noPosition',
       row: {
-        id, sku: k.sku, name: k.name, unit: k.unit, level,
+        id, sku: k.sku, name: k.name, unit: k.unit, level, counts, cold: k.temp !== 'ambient',
         qty: k.sku !== null && k.sku in stock ? stock[k.sku]! : null,
         confirmedWith: level !== null && elsewhere ? (k.temp === 'frozen' ? 'congeladores' : 'frescos') : null,
       },

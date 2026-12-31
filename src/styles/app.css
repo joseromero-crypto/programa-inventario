@@ -429,3 +429,52 @@ button.ic-unit:hover{background:var(--c-surface-hover);border-color:var(--c-line
 /* Histórico: three numbers per line. */
 .ic-hist .ic-comp-line{grid-template-columns:minmax(0,1fr) 62px 76px 68px;gap:8px}
 @media (max-width:420px){.ic-hist .ic-comp-line{font-size:14px;grid-template-columns:minmax(0,1fr) 50px 66px 66px;gap:6px}.ic-hist .ic-comp-head{font-size:11px}}
+
+/* ── Mapa: the hub's floor. Shades of the one teal; the selected piece is the loud one ── */
+.ic-map-bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--s-2)}
+.ic-map-cols{display:grid;gap:var(--s-5)}
+.ic-map-cols>*{min-width:0}
+.ic-map-frame{display:flex;flex-direction:column;gap:var(--s-2)}
+.ic-map-wrap{overflow:auto;scrollbar-gutter:stable;max-height:68vh;border:1.5px solid var(--c-line);border-radius:var(--r-md);background:var(--c-white)}
+.ic-map-zoom{display:flex;gap:var(--s-2)}
+.ic-map{display:block;user-select:none;-webkit-user-select:none}
+.ic-map text{text-anchor:middle;dominant-baseline:central;font-weight:600;pointer-events:none;fill:var(--c-ink)}
+.ic-map .ic-map-soft{fill:var(--c-muted)}
+.ic-map .ic-map-head{font-weight:800}
+.ic-map rect{fill:var(--c-white);stroke:var(--c-ink);stroke-width:2.5}
+.ic-map-room rect{stroke:var(--c-faint);stroke-width:4}
+.ic-map-room.is-grey rect{fill:var(--c-surface)}
+.ic-map-room.is-thick rect{stroke:var(--c-ink);stroke-width:8}
+.ic-map-door.is-open rect{stroke:none}
+.ic-map.is-edit .ic-map-door.is-open.is-active rect{stroke:var(--c-faint);stroke-width:2;stroke-dasharray:4 4}
+.ic-map-text rect{fill:transparent;stroke:none}
+.ic-map-x rect{fill:var(--c-surface-hover);stroke:var(--c-faint)}
+.ic-map .is-unsure rect{stroke-dasharray:9 6}
+.ic-map .is-active{cursor:pointer}
+.ic-map.is-edit .ic-map-i{pointer-events:none}
+.ic-map.is-edit .is-active{cursor:grab;touch-action:none;pointer-events:auto}
+.ic-map .is-active:focus{outline:none}
+.ic-map .is-active:focus-visible rect{stroke:var(--c-teal-dark);stroke-width:7}
+.ic-map .is-s1 rect,.ic-map-sw.is-s1{fill:color-mix(in srgb,var(--c-teal) 10%,var(--c-white));background:color-mix(in srgb,var(--c-teal) 10%,var(--c-white))}
+.ic-map .is-s2 rect,.ic-map-sw.is-s2{fill:color-mix(in srgb,var(--c-teal) 24%,var(--c-white));background:color-mix(in srgb,var(--c-teal) 24%,var(--c-white))}
+.ic-map .is-s3 rect,.ic-map-sw.is-s3,.ic-map .is-done rect,.ic-map-sw.is-done{fill:color-mix(in srgb,var(--c-teal) 42%,var(--c-white));background:color-mix(in srgb,var(--c-teal) 42%,var(--c-white))}
+.ic-map .is-s4 rect,.ic-map-sw.is-s4{fill:color-mix(in srgb,var(--c-teal) 64%,var(--c-white));background:color-mix(in srgb,var(--c-teal) 64%,var(--c-white))}
+.ic-map .is-missed rect,.ic-map-sw.is-missed{fill:color-mix(in srgb,var(--c-faint) 55%,var(--c-white));background:color-mix(in srgb,var(--c-faint) 55%,var(--c-white))}
+.ic-map .is-none rect,.ic-map-sw.is-none{fill:var(--c-surface);background:var(--c-surface);stroke:var(--c-faint)}
+.ic-map .is-on rect{fill:var(--c-teal);stroke:var(--c-teal-dark);stroke-width:6}
+.ic-map .ic-map-room.is-on rect{fill:var(--c-teal-light)}
+.ic-map-legend{display:flex;flex-wrap:wrap;gap:4px var(--s-4);font-size:13px}
+.ic-map-legend span{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.ic-map-sw{width:16px;height:16px;border-radius:4px;border:1.5px solid var(--c-faint);background:var(--c-white)}
+.ic-map-side{padding-bottom:0}
+.ic-map-side .c-h2+.c-help{margin-top:4px}
+.ic-map-sizes{display:grid;grid-template-columns:1fr 1fr;gap:var(--s-2)}
+.ic-map-check{display:flex;align-items:center;gap:var(--s-2);min-height:44px;font-size:14px;font-weight:600;cursor:pointer}
+.ic-map-check input{width:20px;height:20px;accent-color:var(--c-teal-dark)}
+.ic-map-tag{background:var(--c-surface)}
+[data-panel]{scroll-margin-top:var(--s-4)}
+@media (min-width:860px){
+  .ic-map-cols{grid-template-columns:minmax(0,1fr) 320px}
+  .ic-map-prods{max-height:46vh;overflow:auto}
+}
+@media (max-width:420px){.ic-map-seg{width:100%}.ic-map-seg button{flex:1;padding:0 6px}}

@@ -2,6 +2,7 @@
 import type { PriorityPick, PriorityRule, RoleKey } from '../../generator/types';
 import type { LocationRule } from '../locationRules';
 import type { ConfigAction } from '../../../supabase/functions/_shared/config_admin';
+import type { Layout } from '../../../supabase/functions/_shared/layout';
 import type { AdminAction, DraftPayload } from '../../../supabase/functions/_shared/plan_admin';
 import { supabase } from '../supabase';
 import type { CloseResult } from '../../../supabase/functions/_shared/week_close';
@@ -149,6 +150,8 @@ export const saveLocationRules = (pin: string, hub_slug: string, rules: Location
 export const setHubPin = (pin: string, hub_slug: string, value: string | null) => admin<{ ok: true }>(pin, { action: 'set_hub_pin', hub_slug, pin: value });
 
 export const solveFlag = (pin: string, hub_slug: string, id: number) => admin<{ ok: true }>(pin, { action: 'solve_flag', hub_slug, id });
+
+export const saveLayout = (pin: string, hub_slug: string, base_version: number, layout: Layout) => admin<{ ok: true; version: number }>(pin, { action: 'save_layout', hub_slug, base_version, layout });
 
 /** hub_slug → when its coordinator PIN was set. Hubs without one are absent. */
 export async function fetchPinStatus(): Promise<Record<string, string>> {

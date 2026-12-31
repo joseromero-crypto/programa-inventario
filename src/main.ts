@@ -11,6 +11,7 @@ import { askCoordinador, renderCoordinador } from './pages/coordinador';
 import { renderPlan } from './pages/plan';
 import { renderMiDia } from './pages/miDia';
 import { renderEstructura } from './pages/estructura';
+import { renderMapa } from './pages/mapa';
 import { renderPrioridades } from './pages/prioridades';
 import { renderConfiguracion } from './pages/configuracion';
 import { renderSeguimiento } from './pages/seguimiento';
@@ -44,6 +45,7 @@ startRouter((view: View) => {
     case 'prioridades': return void renderPrioridades(root, view.hub, view.admin);
     case 'configuracion': return void renderConfiguracion(root, view.hub, view.admin);
     case 'estructura': return void renderEstructura(root, view.hub);
+    case 'mapa': return void renderMapa(root, view.hub);
     case 'seguimiento': return void renderSeguimiento(root, view.hub);
   }
 });

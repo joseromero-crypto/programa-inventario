@@ -1,6 +1,6 @@
 // ic-admin: every write of the app, behind a PIN. Thin wrapper: the PIN check, permissions, validation
 // and messages live in ../_shared/admin_handler.ts (Vitest-tested); each write is one SQL transaction
-// (migrations 0008, 0009, 0011, 0013, 0014).
+// (migrations 0008, 0009, 0011, 0013, 0014, 0027).
 //
 //   POST, header `x-admin-pin` = IC_ADMIN_PIN secret, or the PIN of the hub being written
 //   Admin PIN, any hub:
@@ -11,6 +11,7 @@
 //   Admin PIN, or the hub's own PIN:
 //     unlock { hub_slug } · move { plan_id, slot_unit_id, day, role } (drafts only)
 //     save_schedule { hub_slug, priority_days, cold_days, freezer_days, roles }
+//     save_layout { hub_slug, base_version, layout }
 //
 // Called from the browser, so it answers CORS preflight. verify_jwt = false (anon app, PIN auth).
 import { createClient } from 'npm:@supabase/supabase-js@2';

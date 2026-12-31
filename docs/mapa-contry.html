@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Mapa de Contry</title>
+<meta name="claude:search" content="Editable 2D floor plan of the Contry micro hub's abarrotes area, seen from above, with aisles, racks and freezers. Drag, rotate and renumber racks, place the missing ones, and copy the corrected layout. White page with teal highlights. Also called a floor map, layout or croquis.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap">
+<style>
+:root{color-scheme:light;--ink:#17302e;--mut:#5b6f6d;--line:#d5e0df;--teal:#00c3b3;--dark:#007a70;--soft:#e2f7f5}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:#fff;color:var(--ink);font:16px/1.5 "Plus Jakarta Sans",system-ui,sans-serif}
+header,main{max-width:1500px;margin:auto;padding:16px}
+header{padding-bottom:0}h1{font-size:32px;line-height:1.1;margin:0 0 4px}h2{font-size:18px;margin:0 0 8px}
+p{margin:0 0 8px;max-width:70ch}.mut{color:var(--mut);font-size:14px}
+main{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:20px}
+.bar{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:8px}
+button{font:600 14px/1.2 inherit;font-family:inherit;min-height:44px;padding:0 14px;border:1px solid var(--line);border-radius:10px;background:#fff;color:var(--ink);cursor:pointer}
+button:hover{border-color:var(--teal)}button:disabled{opacity:.45;cursor:default}
+button[aria-pressed=true]{background:var(--soft);border-color:var(--dark)}
+#copy{background:var(--teal);border-color:var(--teal)}
+:focus-visible{outline:3px solid var(--dark);outline-offset:2px}
+#wrap{border:1px solid var(--line);border-radius:12px;overflow:auto;max-height:80vh}
+svg{display:block;user-select:none;-webkit-user-select:none}svg text{font-family:inherit;pointer-events:none}
+.it{cursor:grab;touch-action:none}
+aside section{border-top:1px solid var(--line);padding:14px 0}aside section:first-child{border:0;padding-top:0}
+#tray{display:flex;flex-wrap:wrap;gap:6px}#tray button{padding:0 10px}
+label{display:inline-block;font-size:14px;margin-right:8px}input{display:block;width:100px;min-height:44px;font:16px inherit;font-family:inherit;border:1px solid var(--line);border-radius:10px;padding:0 10px;color:var(--ink);background:#fff}
+ul{margin:0;padding-left:18px;font-size:14px}li{margin-bottom:6px}
+textarea{width:100%;height:110px;font:13px/1.4 inherit;margin-top:8px}
+@media(max-width:900px){main{grid-template-columns:minmax(0,1fr)}#wrap{max-height:65vh}}
+</style></head><body>
+<header><h1>Mapa de Contry</h1>
+<p>Borrador hecho con las 10 cámaras del 31 de diciembre. El acomodo sale de las imágenes y de las correcciones de Jose; las medidas son estimadas. Línea punteada = posición por confirmar.</p></header>
+<main><div>
+<div class="bar"><button id="mA" aria-pressed="true">Mover pasillo</button><button id="mR" aria-pressed="false">Mover un rack</button><button id="undo">Deshacer</button><button id="zo" aria-label="Alejar">−</button><button id="zi" aria-label="Acercar">+</button><button id="fit">Ver todo</button></div>
+<div id="wrap"><svg id="map" role="img" aria-label="Plano de Contry visto desde arriba"></svg></div>
+</div><aside>
+<section><h2 id="selT">Nada seleccionado</h2><p class="mut" id="selP">Toca un pasillo y arrástralo. Con las flechas del teclado se mueve de 5 en 5 cm.</p>
+<div id="tools" hidden><div class="bar"><button id="flip">Invertir numeración</button><button id="rot">Girar</button><button id="ok">Posición correcta</button><button id="out">Quitar del mapa</button></div>
+<label>Largo (cm)<input id="len" type="number" min="20" max="400"></label><label>Fondo (cm)<input id="dep" type="number" min="20" max="400"></label></div></section>
+<section><h2>Por ubicar</h2><p class="mut">Están en el sorting, pero falta saber dónde van. Toca uno para ponerlo en el mapa.</p><div id="tray"></div></section>
+<section><h2>Por confirmar</h2><ul><li>¿Qué código tiene cada congelador con “?”: Pickup, el rojo arriba de G-9 y el que está junto a la puerta? Quedan B07, B14 y B16.</li><li>¿El congelador junto a B10 es B11?</li><li>¿El rack de toallas es G-9? En el sorting, las toallas están en N sin estante.</li><li>¿Qué número tiene el rack Q de enfrente?</li><li>¿Qué número tiene cada rack de O?</li><li>¿En qué orden están los exhibidores P?</li></ul></section>
+<section><h2>Al terminar</h2><button id="copy">Copiar acomodo</button> <button id="old" hidden>Copiar mis cambios anteriores</button> <button id="reset">Volver al borrador</button><p class="mut" id="msg" role="status">Los cambios se guardan solo en este navegador. Copia el acomodo y pégalo en el chat.</p><textarea id="txt" hidden readonly aria-label="Acomodo"></textarea></section>
+</aside></main>
+<script>{
+const W=2100,Y0=-560,H=1700,KEY='mapa-contry-v6',$=i=>document.getElementById(i),svg=$('map');
+function draft(){
+  // k: rack, freezer or x (furniture, with its own label l). o: outside its aisle's row, shows its full code
+  const O=[],add=(a,n,x,y,w,h,k='rack',u=false,o=false)=>O.push({id:k==='freezer'?a:a+'-'+n,a,n,x,y,w,h,k,u,o});
+  const tray=(a,ns)=>ns.forEach(n=>add(a,n,null,null,45,90,'rack',true,true));
+  const row=(a,x,bottom,ns,u,w=45,h=90)=>ns.forEach((n,i)=>add(a,n,x,bottom-(i+1)*h,w,h,'rack',u)); // rack 1 at the bottom
+  const to=n=>Array.from({length:n},(_,i)=>i+1);
+  let q=0;const x=(l,X,y,w,h,u=false)=>O.push({id:'x'+(++q),a:'x'+q,n:0,l,x:X,y,w,h,k:'x',u,o:true});
+  [['B',705],['C',750],['D',905],['E',950],['F',1105],['G',1150],['H',1305],['I',1350],['J',1505],['K',1550]].forEach(([a,X])=>row(a,X,910,to(8)));
+  row('L',1730,910,to(7),false,60,120);row('M',1790,910,to(7),false,60,120);row('N',2040,910,to(6),false,60,120);
+  [7,8,9].forEach((n,i)=>add('N',n,2000,80-i*110,100,100,'rack',true)); // water on pallets, near the roll-up door
+  row('A',573,640,to(5));tray('A',[6,7]);
+  // O: a small cave. Two long racks, one across the bottom, two small ones at the heads
+  add('O',1,150,297,60,120,'rack',true);add('O',2,305,297,60,120,'rack',true);add('O',3,212,372,91,45,'rack',true);
+  add('O',4,150,259,60,35,'rack',true);add('O',5,305,259,60,35,'rack',true);
+  row('Q',622,1260,to(2),true);tray('Q',[3,4,5,6,7,8]);
+  [705,905,1105,1305,1505].forEach((X,i)=>add('P',i+1,X,916,90,48,'rack',true,true));add('P',6,1730,916,120,48,'rack',true,true);tray('P',[7,8,9,10]);
+  [9,10,11].forEach((n,i)=>add('K',n,1400,-125-i*122,60,120,'rack',true,true));
+  add('G',10,600,-165,45,150,'rack',false,true);add('G',9,880,-165,45,150,'rack',true,true);tray('J',[9]);tray('L',[9]);tray('M',[8]);
+  const f=(n,X,y,w,h,u)=>add('B'+String(n).padStart(2,'0'),1,X,y,w,h,'freezer',u);
+  f(1,500,190,70,160);f(2,500,356,70,160,true);f(3,255,568,160,70);f(4,90,568,160,70);
+  f(5,2,350,70,160,true);f(6,2,184,70,160,true);f(8,150,6,178,68);f(9,331,6,178,68);f(10,512,6,178,68);
+  f(11,693,6,178,68,true);
+  f(12,1143,-76,178,68);f(13,1321,-254,68,178);f(15,742,-95,50,80);
+  for(const n of [7,14,16])f(n,null,null,160,70,true);
+  x('Congelador ?',1110,6,170,68);x('Congelador ?',991,-434,170,64);x('?',885,-216,80,45);
+  x('Escritorio',1286,6,100,55);x('Escritorios',620,-365,260,50);x('Mesa',1239,-311,150,55);
+  x('Mesas de acero',200,-365,330,50);x('Tarja',166,-300,50,110);
+  // Cuarto OPS: north and west rows, one rack by the door and one at the bottom that leaves a gap to Hierbas
+  x('Rejas de verdura',10,652,540,55);x('Rejas de verdura',10,712,55,440);x('Rack',556,652,55,200);x('Rack',70,1097,170,55);
+  // Hierbas: racks all around except the door
+  x('Rack',10,1290,235,50);x('Rack',373,1290,235,50);x('Rack',10,1345,50,295);x('Rack',558,1345,50,295);x('Rack',10,1645,598,48);
+  // Lácteos: a U of five. Entering, drinkable yogurts (A-5) on the left and chorizo (A-1) on the right
+  x('Frío A-5',1036,1345,52,140);x('Frío A-4',1036,1490,52,140,true);x('Frío A-3',780,1640,180,52,true);x('Frío A-2',624,1490,52,140,true);x('Frío A-1',624,1345,52,140);
+  x('Rack Q ?',890,1080,45,180,true);x('Tarima',1042,1192,100,100);x('Tarima',1516,1192,100,100);x('Cajas agrícolas',2040,920,54,350);
+  return O}
+let S=draft();try{const s=JSON.parse(localStorage.getItem(KEY));if(Array.isArray(s)&&s.length)S=s}catch{}
+let sel=new Set(),mode='a',Z=0,past=[];
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch{}};
+const snap=()=>{past.push(JSON.stringify(S));if(past.length>100)past.shift()};
+const on=()=>S.filter(i=>sel.has(i.id)),box=l=>{const x=Math.min(...l.map(i=>i.x)),y=Math.min(...l.map(i=>i.y)),X=Math.max(...l.map(i=>i.x+i.w)),Y=Math.max(...l.map(i=>i.y+i.h));return{x,y,X,Y}};
+const T=(x,y,t,s=22,c='#5b6f6d',w=600)=>`<text x="${x}" y="${y}" font-size="${s}" font-weight="${w}" fill="${c}" text-anchor="middle" dominant-baseline="central">${t}</text>`;
+const R=(x,y,w,h,f,s='none',e='')=>`<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${f}" stroke="${s}" ${e}/>`;
+function fixed(){
+  const room=(x,y,w,h,t,ty=y+h/2,f='#e9eeee',z=32)=>R(x,y,w,h,f,'#8fa19f','stroke-width="4"')+T(x+w/2,ty,t,z);
+  const door=(x,y,w,h)=>R(x,y,w,h,'#fff','#17302e','stroke-width="3"');
+  let g=R(0,0,W,H,'#fff','#17302e','stroke-width="8"')+R(1395,Y0,W-1395,-Y0,'#fff','#17302e','stroke-width="8"')+R(1399,-10,W-1403,20,'#fff');
+  // Ground floor behind the brick wall (the office is upstairs)
+  g+=room(985,-370,410,370,'Pickup',-170,'#fff',26)+R(985,-442,182,72,'#fff','#8fa19f','stroke-width="4"')+R(987,-376,178,12,'#fff')+room(580,-370,405,370,'Pasillo',-275,'#fff',22)+room(160,-370,420,370,'Calii Kitchen',-190,'#fff',24)+room(4,-370,156,370,'',-150,'#fff',24)+`<g transform="rotate(-90 80 -190)">${T(80,-190,'Bodega y baños',22)}</g>`;
+  g+=T(490,Y0+60,'La oficina está en el piso 2',26);
+  g+=R(310,-65,266,61,'#f3f6f6','#8fa19f')+T(443,-34,'Escalera',20)+R(164,-90,130,86,'#f3f6f6','#8fa19f')+T(229,-47,'Baño',20);
+  g+=door(1005,-7,90,14)+T(1050,28,'Puerta',20)+door(60,-7,80,14)+T(100,28,'Puerta',20)+door(978,-335,14,100)+door(573,-310,14,100)+door(1190,-377,100,14)+T(1240,-398,'A la calle',20);
+  g+=room(0,642,618,638,'Cuarto OPS')+room(0,1280,618,H-1280,'Hierbas')+room(618,1300,474,H-1300,'Lácteos')+room(1092,1300,474,H-1300,'Stock 2')+room(1566,1300,474,H-1300,'Stock 1');
+  g+=door(611,900,14,120)+T(570,960,'Puerta',20)+door(249,1273,120,14)+[865,1329,1803].map(x=>door(x-75,1293,150,14)+T(x,1330,'Puerta',20)).join('');
+  g+=door(1622,Y0-8,250,16)+T(1747,Y0+34,'Cortina',22);
+  return g}
+function lab(i){const t=i.k==='x'?i.l:i.k==='freezer'?i.a:i.o?i.id:i.n,X=i.x+i.w/2,Y=i.y+i.h/2,s=i.k==='x'?20:i.o&&i.k==='rack'?21:24,v=i.h>i.w&&String(t).length*s*.6>i.w;
+  return v?`<g transform="rotate(-90 ${X} ${Y})">${T(X,Y,t,s,'#17302e')}</g>`:T(X,Y,t,s,'#17302e',i.k==='freezer'?700:600)}
+function draw(){
+  svg.setAttribute('viewBox',`-20 ${Y0-20} ${W+40} ${H-Y0+40}`);const w=Z||$('wrap').clientWidth-2;svg.setAttribute('width',w);svg.setAttribute('height',w*(H-Y0+40)/(W+40));
+  let g=fixed();const p=S.filter(i=>i.x!==null);
+  for(const i of p){const s=sel.has(i.id),z=i.k!=='rack';
+    g+=`<g class="it" data-id="${i.id}">`+R(i.x,i.y,i.w,i.h,s?'#00c3b3':z?'#e9eeee':'#fff',s?'#007a70':'#17302e',`stroke-width="${s?4:2.5}" rx="3" ${i.u?'stroke-dasharray="9 6"':''}`)+lab(i)+'</g>'}
+  for(const a of new Set(p.filter(i=>i.k==='rack'&&!i.o).map(i=>i.a))){const b=box(p.filter(i=>i.a===a&&i.k==='rack'&&!i.o)),m=p.filter(i=>i.a===a&&i.k==='rack'&&!i.o).sort((q,r)=>q.y-r.y)[0];g+=T(m.x+m.w/2,b.y-18,a,34,'#17302e',800)}
+  svg.innerHTML=g;
+  const l=on(),one=l.length===1;$('tools').hidden=!l.length;
+  $('selT').textContent=!l.length?'Nada seleccionado':l[0].k==='x'?l[0].l:l[0].k==='freezer'?'Congelador '+l[0].a:one?'Rack '+l[0].id:`Pasillo ${l[0].a}, ${l.length} racks`;
+  $('selP').hidden=!!l.length;$('flip').hidden=l.length<2;$('undo').disabled=!past.length;
+  if(l.length){$('len').value=Math.max(l[0].w,l[0].h);$('dep').value=Math.min(l[0].w,l[0].h);$('ok').textContent=l.some(i=>i.u)?'Posición correcta':'Marcar por confirmar'}
+  const t=S.filter(i=>i.x===null);$('tray').innerHTML=t.map(i=>`<button data-t="${i.id}">${i.k==='freezer'?i.a:i.k==='x'?i.l:i.id}</button>`).join('')||'<span class="mut">Todo está en el mapa.</span>';
+  $('mA').setAttribute('aria-pressed',mode==='a');$('mR').setAttribute('aria-pressed',mode==='r')}
+const done=()=>{save();draw()};
+const pick=i=>{sel=new Set(mode==='r'||i.k!=='rack'||i.o?[i.id]:S.filter(j=>j.k==='rack'&&!j.o&&j.a===i.a&&j.x!==null).map(j=>j.id))};
+const pt=e=>{const m=svg.getScreenCTM().inverse();return new DOMPoint(e.clientX,e.clientY).matrixTransform(m)};
+const clampMove=(l,dx,dy)=>{const b=box(l);return[Math.max(-b.x,Math.min(W-b.X,dx)),Math.max(Y0-b.y,Math.min(H-b.Y,dy))]};
+let drag=null;
+svg.addEventListener('pointerdown',e=>{const g=e.target.closest('.it');if(!g){sel.clear();draw();return}
+  e.preventDefault();const i=S.find(j=>j.id===g.dataset.id);if(!sel.has(i.id)||(mode==='r'&&sel.size>1))pick(i);
+  drag={p:pt(e),was:JSON.stringify(S),o:on().map(j=>({...j})),moved:false};draw()});
+addEventListener('pointermove',e=>{if(!drag)return;const q=pt(e),r=v=>Math.round(v/5)*5,[dx,dy]=clampMove(drag.o,r(q.x-drag.p.x),r(q.y-drag.p.y));
+  if(!dx&&!dy&&!drag.moved)return;drag.moved=true;drag.o.forEach(o=>{const i=S.find(j=>j.id===o.id);i.x=o.x+dx;i.y=o.y+dy});draw()});
+const end=()=>{if(!drag)return;if(drag.moved)past.push(drag.was);drag=null;done()};addEventListener('pointerup',end);addEventListener('pointercancel',end);
+const act=(id,fn)=>$(id).addEventListener('click',()=>{const l=on();if(!l.length)return;snap();fn(l);done()});
+act('flip',l=>{const s=[...l].sort((a,b)=>a.n-b.n),pos=s.map(({x,y,w,h})=>({x,y,w,h})).reverse();s.forEach((i,k)=>Object.assign(i,pos[k]))});
+act('rot',l=>{const b=box(l),cx=(b.x+b.X)/2,cy=(b.y+b.Y)/2;l.forEach(i=>{const x=i.x+i.w/2-cx,y=i.y+i.h/2-cy;[i.w,i.h]=[i.h,i.w];i.x=Math.round(cx-y-i.w/2);i.y=Math.round(cy+x-i.h/2)});const[dx,dy]=clampMove(l,0,0);l.forEach(i=>{i.x+=dx;i.y+=dy})});
+act('ok',l=>{const u=l.some(i=>i.u);l.forEach(i=>i.u=!u)});
+act('out',l=>{l.forEach(i=>{i.x=i.y=null;i.u=true});sel.clear()});
+const size=()=>{const l=on(),L=+$('len').value,D=+$('dep').value;if(!l.length||!(L>=20&&L<=400&&D>=20&&D<=400)){draw();return}snap();
+  l.forEach(i=>{const v=i.h>=i.w,w=v?D:L,h=v?L:D,col=l.filter(j=>v?j.x===i.x:j.y===i.y);i._=v?[0,col.filter(j=>j.y<i.y).length*(h-i.h)]:[col.filter(j=>j.x<i.x).length*(w-i.w),0];i.N=[w,h]});
+  l.forEach(i=>{i.x+=i._[0];i.y+=i._[1];[i.w,i.h]=i.N;delete i._;delete i.N});done()};
+$('len').addEventListener('change',size);$('dep').addEventListener('change',size);
+$('tray').addEventListener('click',e=>{const b=e.target.closest('[data-t]');if(!b)return;snap();const i=S.find(j=>j.id===b.dataset.t),n=S.filter(j=>j.x>=1000&&j.x<1800&&j.y>=1040).length;i.x=1000+(n%8)*100;i.y=1060+(Math.floor(n/8)%2)*100;sel=new Set([i.id]);if(i.k==='rack')mode='r';done()});
+const back=()=>{if(past.length){S=JSON.parse(past.pop());sel.clear();done()}};$('undo').addEventListener('click',back);
+$('mA').addEventListener('click',()=>{mode='a';sel.clear();draw()});$('mR').addEventListener('click',()=>{mode='r';sel.clear();draw()});
+const zoom=k=>{Z=Math.max(300,Math.min(5000,(Z||$('wrap').clientWidth-2)*k));draw()};$('zi').addEventListener('click',()=>zoom(1.3));$('zo').addEventListener('click',()=>zoom(1/1.3));$('fit').addEventListener('click',()=>{Z=0;draw()});
+$('reset').addEventListener('click',()=>{snap();S=draft();sel.clear();done();$('msg').textContent='Es el borrador original. "Deshacer" recupera tus cambios.'});
+const put=async(...l)=>{const t=JSON.stringify({hub:'mh-contry',unidad:'cm',ancho:W,yMin:Y0,yMax:H,mapas:l.map(o=>({version:o.version,racks:o.racks.map(i=>[i.l?i.id+' '+i.l:i.id,i.x,i.y,i.w,i.h,i.u?1:0])}))});
+  try{await navigator.clipboard.writeText(t);$('msg').textContent='Copiado. Pégalo en el chat.'}catch{$('txt').hidden=false;$('txt').value=t;$('txt').select();$('msg').textContent='Copia este texto y pégalo en el chat.'}};
+$('copy').addEventListener('click',()=>put({version:6,racks:S}));
+// Edits made on earlier drafts stay in this browser and can still be copied
+const prev=[5,4,3].map(v=>{try{return{version:v,racks:JSON.parse(localStorage.getItem('mapa-contry-v'+v))}}catch{return{}}}).filter(o=>Array.isArray(o.racks)&&o.racks.length);
+if(prev.length){$('old').hidden=false;$('old').addEventListener('click',()=>put(...prev))}
+addEventListener('keydown',e=>{if(e.target.matches('input,textarea'))return;if((e.metaKey||e.ctrlKey)&&e.key==='z'){e.preventDefault();back();return}
+  const d={ArrowLeft:[-5,0],ArrowRight:[5,0],ArrowUp:[0,-5],ArrowDown:[0,5]}[e.key],l=on();if(!d||!l.length)return;e.preventDefault();snap();const[dx,dy]=clampMove(l,...d);l.forEach(i=>{i.x+=dx;i.y+=dy});done()});
+const ro=new ResizeObserver(()=>{if(!Z&&!drag)draw()});ro.observe($('wrap'));draw();
+}</script></body></html>

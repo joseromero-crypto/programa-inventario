@@ -248,6 +248,8 @@ const SQL_ERRORS: Record<string, [number, string]> = {
   IC_LOCKED: [409, 'El cierre intentó cambiar una semana que ya empezó. No se guardó nada; prepara el cierre de nuevo.'],
   IC_NO_CAPACITY: [400, 'Nadie tiene capacidad ningún día. Escribe al menos una.'],
   IC_SAME_HUB: [400, 'No se puede copiar un hub sobre sí mismo.'],
+  IC_LAYOUT_MISSING: [409, 'Este hub todavía no tiene mapa.'],
+  IC_LAYOUT_CHANGED: [409, 'Alguien más guardó el mapa mientras lo editabas. Recarga la página para ver su versión; tus cambios sin guardar se pierden.'],
   IC_RANGE: [400, 'Rango de fechas inválido.'],
 };
 

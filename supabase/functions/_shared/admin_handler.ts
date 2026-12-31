@@ -16,7 +16,7 @@ export interface AdminDeps {
 }
 
 const WRONG = 'PIN incorrecto';
-const NOT_ALLOWED = 'Este PIN es de coordinador: solo cambia capacidades, días y movimientos del plan de su hub. Lo demás necesita el PIN de administración.';
+const NOT_ALLOWED = 'Este PIN es de coordinador: solo cambia capacidades, días, movimientos del plan y el mapa de su hub. Lo demás necesita el PIN de administración.';
 
 /** The admin PIN, or the PIN of the hub being written. The admin PIN is tried first. */
 async function identify(pin: string | null, hub: string | null, deps: AdminDeps): Promise<Access | { error: string; status: number }> {

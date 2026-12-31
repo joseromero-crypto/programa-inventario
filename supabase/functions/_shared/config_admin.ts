@@ -1,6 +1,7 @@
 // ic-admin configuration actions (priorities, schedule, location rules, hub PINs): request validation,
 // the SQL call for each, and who may do what. Pure (no I/O), Vitest-tested. Writes are one SQL
-// transaction each (migration 0011).
+// transaction each (migrations 0011, 0014, 0027).
+import { parseLayout, type Layout } from './layout.ts';
 
 export const LOCATION_KINDS = ['shelf_aisle', 'freezer', 'cold_room', 'ignore'] as const;
 const ROLE_KEYS = ['aux_inv', 'lider_am', 'lider_pm', 'aux_rec', 'aux_cal'];
@@ -22,15 +23,16 @@ export type ConfigAction =
   | { action: 'save_schedule'; hub_slug: string; priority_days: number[]; cold_days: number[]; freezer_days: number[]; roles: { role: string; capacity_by_day: number[] }[] }
   | { action: 'save_location_rules'; hub_slug: string; rules: LocationRuleRow[] }
   | { action: 'set_hub_pin'; hub_slug: string; pin: string | null }
-  | { action: 'solve_flag'; hub_slug: string; id: number };
+  | { action: 'solve_flag'; hub_slug: string; id: number }
+  | { action: 'save_layout'; hub_slug: string; base_version: number; layout: Layout };
 
-export const CONFIG_ACTIONS = ['save_priorities', 'copy_priorities', 'save_schedule', 'save_location_rules', 'set_hub_pin', 'solve_flag'] as const;
+export const CONFIG_ACTIONS = ['save_priorities', 'copy_priorities', 'save_schedule', 'save_location_rules', 'set_hub_pin', 'solve_flag', 'save_layout'] as const;
 export const isConfigAction = (a: unknown): a is ConfigAction['action'] => (CONFIG_ACTIONS as readonly unknown[]).includes(a);
 
 // ───────────── who may do what ─────────────
 
 /** What a hub's coordinator PIN may do, and only in its own hub. Everything else needs the admin PIN. */
-export const COORDINATOR_ACTIONS: readonly string[] = ['ping', 'unlock', 'save_schedule', 'move'];
+export const COORDINATOR_ACTIONS: readonly string[] = ['ping', 'unlock', 'save_schedule', 'move', 'save_layout'];
 
 export type Access = { role: 'admin' } | { role: 'coordinator'; hub: string };
 
@@ -148,6 +150,11 @@ export function parseConfigRequest(b: Record<string, unknown>): ConfigAction | s
       }
       case 'solve_flag':
         return { action: 'solve_flag', hub_slug, id: int(b.id, 'Marca', 1, Number.MAX_SAFE_INTEGER) };
+      case 'save_layout': {
+        const layout = parseLayout(b.layout);
+        if (typeof layout === 'string') return layout;
+        return { action: 'save_layout', hub_slug, base_version: int(b.base_version, 'Versión', 1, Number.MAX_SAFE_INTEGER), layout };
+      }
       default:
         return 'acción desconocida';
     }
@@ -166,5 +173,6 @@ export function configCall(a: ConfigAction, actor: string, pin: { salt: string; 
     case 'save_location_rules': return { fn: 'ic_location_rules_save', args: { p: { hub_slug: a.hub_slug, rules: a.rules }, p_actor: actor } };
     case 'set_hub_pin': return { fn: 'ic_hub_pin_set', args: { p_hub: a.hub_slug, p_salt: pin?.salt ?? null, p_hash: pin?.hash ?? null, p_iterations: pin?.iterations ?? null, p_actor: actor } };
     case 'solve_flag': return { fn: 'ic_flag_solve', args: { p_hub: a.hub_slug, p_id: a.id, p_actor: actor } };
+    case 'save_layout': return { fn: 'ic_layout_save', args: { p_hub: a.hub_slug, p_base: a.base_version, p_layout: a.layout, p_actor: actor } };
   }
 }
