@@ -9,11 +9,13 @@ coverage table and suggested move in these notes and in the spec is provisional:
 He will say when the data is correct; drafts are generated then.
 
 ## 2026-12-31 — Mapa: an estante's front with its stock, 3D and search
-**Asked by Jose:** front view with stock colors, 2D by default and 3D as a button. **Wording: never "rack" in the app; pasillo, estante, nivel.** No database or function change. **Left for Jose:** push.
+**Asked by Jose:** front view with stock colors, 2D by default and 3D as a button. **Wording: never "rack" in the app; pasillo, estante, nivel.** **Live (2026-12-31, Jose's yes):** migration 0028 (read only). **Left for Jose:** push.
 - **Front** (`src/lib/mapa/front.ts`, tested): one box per product, by level, light teal with stock and light red without; "3 de 9" per level. Stock is the hub's total, so a product in two places counts in both.
   Out of stock doesn't mean old: that needs the date it last had stock, which isn't shown.
 - **3D** (`src/lib/mapa/scene.ts`, three.js 0.147, loaded only when asked): whole, from above, or walking (keys, or the round control on a phone). Saved map, current sorting. Freezers are closed boxes.
-- **Photos** come packed in `public/mapa-3d` (12 MB, all of Masterview on 2026-12-31). A newer product is a plain box until `scripts/fotos3d.py` is run again.
+- **Photos** (`src/lib/mapa/photos.ts`): a packed copy in `public/mapa-3d` (12 MB, all of Masterview on 2026-12-31), plus the new and changed ones straight from Masterview when the 3D opens.
+  `ic_product_photos` compares each link's mark with the packed one. A picture replaced under the same link isn't noticed (Jose thinks the link always changes). It takes up to 256;
+  past that, run `scripts/fotos3d.py` and push. Checked by marking H-8's 48 photos as new or changed: all loaded, and the 3D opened in 2.5 s.
 - **How many times a photo repeats is only filling:** the level's width is split evenly among its products and each photo repeats while it fits, up to 5. Not stock, not sales. The sorting has no left-to-right position.
 - **Planogram:** example of G-2 read from Jose's photo in `docs/planograma-g2.html`. A real one needs each product's position and fronts, which nobody has recorded.
 - The live map is at version 2: Jose's first real save worked.

@@ -1,5 +1,5 @@
 // The floor map in 3D, loaded only when someone asks for it: walls, estantes with a photo per product, and walking.
-// It draws what the map and the sorting say; sizes are estimates. Photos come packed in public/mapa-3d (scripts/fotos3d.py).
+// It draws what the map and the sorting say; sizes are estimates. Photos: photos.ts.
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import type { LayoutItem } from '../../../supabase/functions/_shared/layout';
@@ -7,6 +7,7 @@ import { contentOf, type Contents } from './contents';
 import { nameOf } from './draw';
 import { rowOf } from './edit';
 import { facesOf, facing, frontOf, heightOf, wallParts, type Face } from './front';
+import { loadPhotos, type Photos } from './photos';
 
 export type View = 'all' | 'top' | 'walk';
 export interface Scene {
@@ -22,29 +23,20 @@ interface Options {
   onWalk(walking: boolean): void;
   onError(message: string): void;
 }
-type Photo = [sheet: number, x: number, y: number, w: number, h: number, color: string];
-interface Photos { size: number; sheets: number; photos: Record<string, Photo> }
 
 interface Place { i: LayoutItem; up: boolean; L: number; D: number; count: number; gap: number; nx: number; nz: number; cx: number; cz: number; free: number; top: number }
 interface Box { place: Place; key: string; face: Face; level: number; color: string; sku: string | null }
 
-const DIR = `${import.meta.env.BASE_URL}mapa-3d/`;
 const BASE = 10; // cm from the floor to the first level
 const EYES = 1.6;
 const BODY = 0.17;
 const css = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 const coarse = () => matchMedia('(pointer:coarse)').matches;
 
-let photos: Promise<Photos> | null = null;
-const loadPhotos = () => (photos ??= fetch(`${DIR}fotos.json`).then((r) => {
-  if (!r.ok) throw new Error(`fotos.json: ${r.status}`);
-  return r.json() as Promise<Photos>;
-}).catch((e) => { photos = null; throw e; }));
-
 export async function createScene(stage: HTMLElement, o: Options): Promise<Scene> {
   THREE.ColorManagement.legacyMode = false;
   const [pics] = await Promise.all([
-    loadPhotos().catch((e: Error): Photos => { console.error(e); o.onError('No se pudieron cargar las fotos.'); return { size: 1, sheets: 0, photos: {} }; }),
+    loadPhotos(new Set([...o.all.values()].flatMap((c) => c.levels.flatMap((l) => l.products.flatMap((p) => p.sku ?? []))))).catch((e: Error): Photos => { console.error(e); o.onError('No se pudieron cargar las fotos.'); return { sheets: [], photos: new Map() }; }),
     document.fonts.load('800 64px "Plus Jakarta Sans"').catch(() => []),
   ]);
   const off = new AbortController();
@@ -156,7 +148,7 @@ export async function createScene(stage: HTMLElement, o: Options): Promise<Scene
     for (const r of rows) {
       const w = (p.L - 4) / r.products.length;
       r.products.forEach((x, k) => {
-        const pic = x.sku === null ? undefined : pics.photos[x.sku];
+        const pic = x.sku === null ? undefined : pics.photos.get(x.sku);
         for (const face of facesOf(2 + k * w, w, Math.min(gap - 4, heightOf(x.name)), pic ? pic[3] / pic[4] : 0.6)) {
           boxes.push({ place: p, key: `${r.title}|${x.id}`, face, level: r.level!, color: pic ? `#${pic[5]}` : '#cfd8d6', sku: x.sku });
         }
@@ -209,9 +201,10 @@ export async function createScene(stage: HTMLElement, o: Options): Promise<Scene
     return new THREE.Vector3((p.cx + p.nz * m) / 100, (BASE + p.gap * (level - 1) + h / 2) / 100, (p.cz - p.nx * m) / 100);
   };
   // One mesh per sheet of photos; the last one is for products without a photo
-  for (let k = 0; k <= pics.sheets; k++) {
-    const list = boxes.filter((b) => (b.sku === null ? undefined : pics.photos[b.sku])?.[0] === (k === pics.sheets ? undefined : k));
+  for (let k = 0; k <= pics.sheets.length; k++) {
+    const list = boxes.filter((b) => (b.sku === null ? undefined : pics.photos.get(b.sku))?.[0] === (k === pics.sheets.length ? undefined : k));
     if (list.length === 0) continue;
+    const sheet = pics.sheets[k];
     const g = unit.clone();
     const uv = new Float32Array(list.length * 4);
     const uniforms = { sheet: { value: null as THREE.Texture | null }, ready: { value: 0 } };
@@ -224,8 +217,8 @@ export async function createScene(stage: HTMLElement, o: Options): Promise<Scene
     const mesh = new THREE.InstancedMesh(g, mat, list.length);
     const color = new THREE.Color();
     list.forEach((b, n) => {
-      const pic = b.sku === null ? undefined : pics.photos[b.sku];
-      if (pic) uv.set([(pic[1] + 0.5) / pics.size, 1 - (pic[2] + pic[4] - 0.5) / pics.size, (pic[3] - 1) / pics.size, (pic[4] - 1) / pics.size], n * 4);
+      const pic = b.sku === null ? undefined : pics.photos.get(b.sku);
+      if (pic && sheet) uv.set([(pic[1] + 0.5) / sheet.size, 1 - (pic[2] + pic[4] - 0.5) / sheet.size, (pic[3] - 1) / sheet.size, (pic[4] - 1) / sheet.size], n * 4);
       mesh.setMatrixAt(n, m4.compose(at(b.place, b.level, b.face.x, b.face.h), turn(b.place), new THREE.Vector3((b.face.w * 0.96) / 100, b.face.h / 100, (b.place.D * 0.82) / 100)));
       mesh.setColorAt(n, color.set(b.color));
     });
@@ -233,13 +226,12 @@ export async function createScene(stage: HTMLElement, o: Options): Promise<Scene
     mesh.frustumCulled = false;
     scene.add(mesh);
     pickable.set(mesh, (n) => [list[n]!.place, list[n]!.key]);
-    if (k < pics.sheets) {
-      const im = new Image();
-      im.onload = () => {
+    if (sheet) {
+      sheet.load().then((im) => {
         if (gone) return;
         // Phones get half the detail, to save memory
         const max = Math.min(renderer.capabilities.maxTextureSize, coarse() ? 2048 : 4096);
-        let src: HTMLImageElement | HTMLCanvasElement = im;
+        let src = im;
         if (max < im.width) {
           src = document.createElement('canvas');
           src.width = src.height = max;
@@ -253,9 +245,10 @@ export async function createScene(stage: HTMLElement, o: Options): Promise<Scene
         uniforms.sheet.value = t;
         uniforms.ready.value = 1;
         draw();
-      };
-      im.onerror = () => { if (!gone) o.onError('No se pudieron cargar todas las fotos.'); };
-      im.src = `${DIR}fotos-${k + 1}.webp`;
+      }).catch((e: Error) => {
+        console.error(e);
+        if (!gone) o.onError('No se pudieron cargar todas las fotos.');
+      });
     }
   }
 

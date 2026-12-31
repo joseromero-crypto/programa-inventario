@@ -1,11 +1,12 @@
 """Packs Masterview's product photos into the sheets the map's 3D view uses (public/mapa-3d).
 
-Run it when there are many new products; one without a photo shows as a plain box.
+The app loads new and changed photos from Masterview by itself (src/lib/mapa/photos.ts). Run this when they are many
+(it takes up to 256), or if a photo was replaced under the same link.
   1. Save {"SKU": "url", …} as JSON, from: select json_object_agg(sku, raw->>'Image URL') from mv_products where raw->>'Image URL' <> ''
   2. python3 scripts/fotos3d.py urls.json folder-for-downloads     (needs Pillow)
 Each photo is cropped to the product. Photos already in the folder are not downloaded again.
 """
-import json, math, os, sys, urllib.parse, urllib.request
+import hashlib, json, math, os, sys, urllib.parse, urllib.request
 from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 from PIL import Image, ImageChops
 
@@ -82,7 +83,7 @@ def main():
             sheets.append(Image.new('RGB', (SIZE, SIZE), 'white'))
             x, y, row = 0, 0, H + PAD
         sheets[-1].paste(Image.frombytes('RGB', (W, H), data), (x, y))
-        places[sku] = [len(sheets) - 1, x, y, W, H, color]
+        places[sku] = [len(sheets) - 1, x, y, W, H, color, hashlib.md5(urls[sku].encode()).hexdigest()[:8]]  # the link's mark, as in ic_product_photos
         x += W + PAD
     for old in os.listdir(OUT):
         if old.startswith('fotos-') and old.endswith('.webp'):

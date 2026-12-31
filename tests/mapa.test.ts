@@ -7,6 +7,7 @@ import { contentOf, contentsOf, pendingPlaces, steps, weekState } from '../src/l
 import { drawMap } from '../src/lib/mapa/draw';
 import * as edit from '../src/lib/mapa/edit';
 import { facesOf, facing, frontOf, heightOf, wallParts } from '../src/lib/mapa/front';
+import { productIn } from '../src/lib/mapa/photos';
 
 const rack = (id: string, c: string | undefined, x: number, y: number, more: Partial<LayoutItem> = {}): LayoutItem => ({ id, k: 'rack', x, y, w: 45, h: 90, ...(c ? { c } : {}), ...more });
 const row = [rack('1', 'D-1', 0, 180), rack('2', 'D-2', 0, 90), rack('3', 'D-10', 0, 0)];
@@ -164,5 +165,16 @@ describe('front of an estante', () => {
     const m = drawMap([rack('1', 'D-1', 0, 0), { id: 'x', k: 'x', x: 0, y: 0, w: 200, h: 50, l: 'Rack' }], { selected: new Set(), mode: 'piece' });
     expect(m.replace(/ic-map-rack/g, '')).not.toMatch(/rack/i);
     expect(m).toContain('Estante D-1');
+  });
+});
+
+describe('a photo from Masterview', () => {
+  const photo = (w: number, h: number, paint: (x: number, y: number) => number[]) => Uint8ClampedArray.from(Array.from({ length: w * h }, (_, k) => [...paint(k % w, Math.floor(k / w)), 255]).flat());
+  it('is cropped to the product, with its color', () => {
+    const px = photo(60, 60, (x, y) => (x >= 10 && x < 30 && y >= 5 && y < 55 ? [200, 0, 0] : [255, 255, 255]));
+    expect(productIn(px, 60, 60)).toEqual({ x: 10, y: 5, w: 20, h: 50, color: 'c80000' });
+  });
+  it('stays whole when it is all white', () => {
+    expect(productIn(photo(20, 20, () => [255, 255, 255]), 20, 20)).toMatchObject({ x: 0, y: 0, w: 20, h: 20 });
   });
 });

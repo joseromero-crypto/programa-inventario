@@ -779,3 +779,14 @@ describe('floor maps on PGlite (0027)', () => {
     expect(await one(`select has_function_privilege('anon', 'public.ic_layout_save(text, int, jsonb, text)', 'execute') f, has_table_privilege('anon', 'public.ic_layouts', 'insert') i, has_table_privilege('anon', 'public.ic_layouts', 'select') s`)).toEqual({ f: false, i: false, s: true });
   });
 });
+
+describe('product photos on PGlite (0028)', () => {
+  it('returns only new and changed links, and the app may ask', async () => {
+    await db.exec(`insert into public.mv_products (sku, name, raw) values
+      ('PHA001', 'same', '{"Image URL": "https://x/a.png"}'), ('PHA002', 'changed', '{"Image URL": "https://x/b2.png"}'),
+      ('PHA003', 'new', '{"Image URL": "https://x/c.png"}'), ('PHA004', 'none', '{"Image URL": ""}'), ('PHA005', 'odd', '{"Image URL": "javascript:1"}')`);
+    const { known } = await one<{ known: unknown }>(`select jsonb_build_object('PHA001', left(md5('https://x/a.png'), 8), 'PHA002', left(md5('https://x/b.png'), 8)) known`);
+    expect(await one(`select public.ic_product_photos($1::jsonb) r`, [JSON.stringify(known)])).toEqual({ r: [['PHA002', 'https://x/b2.png'], ['PHA003', 'https://x/c.png']] });
+    expect(await one(`select has_function_privilege('anon', 'public.ic_product_photos(jsonb)', 'execute') a`)).toEqual({ a: true });
+  });
+});
