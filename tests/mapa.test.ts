@@ -45,8 +45,8 @@ describe('save_layout', () => {
 const p = (id: string, o: Partial<ProductRow> = {}): ProductRow => ({ id, sku: id, name: id, unit: 'pz', qty: 1, level: null, counts: false, cold: false, confirmedWith: null, ...o });
 const node = (key: string, products: ProductRow[], noRack = false) => ({ key, title: key, noRack, totals: {} as never, levels: [{ key: '', title: 'Nivel 1', totals: {} as never, products }] });
 const s = { aisles: [
-  { key: 'A', title: '', kind: 'aisle', totals: {} as never, racks: [node('A-5', [p('sal', { level: 1, counts: true }), p('yogur', { cold: true })]), node('A (sin estante)', [p('x')], true)] },
-  { key: 'Frescos', title: '', kind: 'cold_room', totals: {} as never, racks: [node('Frescos A-5', [p('chorizo', { cold: true })]), node('Frescos ', [p('y', { cold: true })])] },
+  { key: 'A', title: '', kind: 'aisle', totals: {} as never, racks: [node('A-5', [p('sal', { level: 1, counts: true }), p('helado', { cold: true })]), node('A (sin estante)', [p('x')], true)] },
+  { key: 'Frescos', title: '', kind: 'cold_room', totals: {} as never, racks: [node('Frescos A-5', [p('chorizo', { cold: true }), p('yogur')]), node('Frescos Q-3', [p('queso', { cold: true })]), node('Frescos ', [p('y', { cold: true })])] },
   { key: 'F', title: '', kind: 'freezer', totals: {} as never, racks: [node('B07', [p('pollo', { cold: true })])] },
   { key: '', title: '', kind: 'none', totals: {} as never, racks: [node('NO_POSITION', [p('z')])] },
 ] } as Pick<Structure, 'aisles'>;
@@ -54,16 +54,21 @@ const s = { aisles: [
 describe('what each place holds', () => {
   const c = contentsOf(s);
   it('joins the cold room into its racks, without what has no rack', () => {
-    expect([...c.keys()]).toEqual(['A-5', 'B07']);
-    expect(contentOf({ c: 'A-5' }, c)).toMatchObject({ products: 3, level1: 1, level2: 0 });
-    expect(contentOf({ c: 'A-5', t: 'frio' }, c)!.levels[0]!.products.map((x) => x.id)).toEqual(['yogur', 'chorizo']);
+    expect([...c.keys()]).toEqual(['A-5', 'Q-3', 'B07']);
+    expect(contentOf({ c: 'A-5' }, c)).toMatchObject({ products: 2, level1: 1, level2: 0 });
+    expect(contentOf({ c: 'A-5', t: 'frio' }, c)!.levels[0]!.products.map((x) => x.id)).toEqual(['chorizo', 'yogur']); // by category, not by temperature
+    expect(contentOf({ c: 'A-5', t: 'seco' }, c)!.levels[0]!.products.map((x) => x.id)).toEqual(['sal', 'helado']);
+    expect(contentOf({ c: 'Q-3' }, c)).toMatchObject({ products: 1 }); // nothing else there
     expect(contentOf({ c: 'Z-1' }, c)).toBeNull();
     expect(contentOf({}, c)).toBeNull();
   });
   it('lists the codes, or the half of a code, that are not on the map', () => {
-    expect(pendingPlaces([], c)).toEqual([{ c: 'A-5', freezer: false, products: 3 }, { c: 'B07', freezer: true, products: 1 }]);
-    expect(pendingPlaces([rack('1', 'A-5', 0, 0, { t: 'seco' }), rack('2', 'B07', 0, 0)], c)).toEqual([{ c: 'A-5', t: 'frio', freezer: false, products: 2 }]);
-    expect(pendingPlaces([rack('1', 'A-5', 0, 0), rack('2', 'B07', 0, 0)], c)).toEqual([]);
+    const cold = { c: 'A-5', t: 'frio', freezer: false, products: 2 };
+    const q = { c: 'Q-3', t: 'frio', freezer: false, products: 1 };
+    expect(pendingPlaces([], c)).toEqual([{ c: 'A-5', freezer: false, products: 2 }, cold, { c: 'B07', freezer: true, products: 1 }, q]);
+    expect(pendingPlaces([rack('1', 'A-5', 0, 0, { t: 'seco' }), rack('2', 'B07', 0, 0)], c)).toEqual([cold, q]);
+    expect(pendingPlaces([rack('1', 'A-5', 0, 0), rack('2', 'B07', 0, 0), rack('3', 'Q-3', 0, 0)], c)).toEqual([cold]);
+    expect(pendingPlaces([rack('1', 'A-5', 0, 0), rack('4', 'A-5', 0, 0, { t: 'frio' }), rack('2', 'B07', 0, 0), rack('3', 'Q-3', 0, 0, { t: 'frio' })], c)).toEqual([]);
   });
   it('cuts the values in up to four steps', () => {
     expect(steps([0, 1, 2, 3, 4, 5, 6, 7, 8])).toEqual([2, 4, 6, 8]);

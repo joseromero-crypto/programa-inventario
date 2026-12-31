@@ -1,5 +1,5 @@
 // The floor map editor's operations. Pure, tested: each returns a new list of items.
-import { MAX_SIZE, MIN_SIZE, placeKey, type LayoutItem, type LayoutKind } from '../../../supabase/functions/_shared/layout';
+import { MAX_SIZE, MIN_SIZE, type LayoutItem, type LayoutKind } from '../../../supabase/functions/_shared/layout';
 
 export type Mode = 'aisle' | 'piece' | 'building';
 export interface Box { x: number; y: number; X: number; Y: number }
@@ -70,7 +70,7 @@ export const remove = (items: readonly LayoutItem[], ids: ReadonlySet<string>): 
 /** Gives a place its code. Returns why not, when it's taken. */
 export function setCode(items: readonly LayoutItem[], id: string, code: string, t: LayoutItem['t']): LayoutItem[] | string {
   const c = code.trim();
-  if (c !== '' && items.some((i) => i.id !== id && i.c !== undefined && (placeKey(i) === placeKey({ c, t }) || (i.c === c && (!i.t || !t))))) return `${c} ya está en el mapa.`;
+  if (c !== '' && items.some((i) => i.id !== id && i.c !== undefined && i.c === c && (i.t === 'frio') === (t === 'frio'))) return `${c} ya está en el mapa.`;
   // Its old name only stood for the code it didn't have.
   return patch(items, new Set([id]), c === '' ? { c: undefined, t: undefined } : { c, t, l: undefined });
 }

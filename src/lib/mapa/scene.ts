@@ -190,7 +190,7 @@ export async function createScene(stage: HTMLElement, o: Options): Promise<Scene
   for (const p of frames) {
     const row = rowOf(p.i);
     if (row === null) continue;
-    const key = `${row}|${p.i.t ?? ''}`;
+    const key = `${row}|${p.i.t === 'frio'}`;
     if (!ends.has(key) || p.i.y < ends.get(key)!.i.y) ends.set(key, p);
   }
   for (const [key, p] of ends) label(key.split('|')[0]!, 0.6, ink, p.cx, 300, p.i.y - 10, '#ffffff');

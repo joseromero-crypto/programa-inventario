@@ -1,5 +1,5 @@
 // What each place of the floor map holds, from the same tree as the Guía de estructura. Pure, tested.
-import { placeKey, type LayoutItem } from '../../../supabase/functions/_shared/layout';
+import type { LayoutItem } from '../../../supabase/functions/_shared/layout';
 import { COLD_ROOM } from '../../generator';
 import type { ProductRow, Structure } from '../estructura/tree';
 import { outcomeOf, type TrackedVisit, type Tracking } from '../seguimiento/data';
@@ -8,8 +8,10 @@ import type { Assigned } from '../estructura/assigned';
 
 export interface LevelProducts { title: string; products: ProductRow[] }
 export interface Content { products: number; level1: number; level2: number; levels: LevelProducts[] }
-/** Sorting code → its levels, with everything the sorting has there. */
-export type Contents = Map<string, { freezer: boolean; levels: LevelProducts[] }>;
+/** Everything the sorting has under a code. fresh: the ones confirmed with the cold room, by category (carnes). */
+interface Place { freezer: boolean; levels: LevelProducts[]; fresh: Set<ProductRow> }
+/** Sorting code → what it has. */
+export type Contents = Map<string, Place>;
 
 export function contentsOf(s: Pick<Structure, 'aisles'>): Contents {
   const out: Contents = new Map();
@@ -19,8 +21,9 @@ export function contentsOf(s: Pick<Structure, 'aisles'>): Contents {
       // The plan takes the cold room as one place; here each product is where the sorting has it.
       const code = a.kind === 'cold_room' ? r.key.slice(COLD_ROOM.length + 1) : r.key;
       if (r.noRack || code === '') continue;
-      const c = out.get(code) ?? out.set(code, { freezer: a.kind === 'freezer', levels: [] }).get(code)!;
+      const c = out.get(code) ?? out.set(code, { freezer: a.kind === 'freezer', levels: [], fresh: new Set() }).get(code)!;
       for (const l of r.levels) {
+        if (a.kind === 'cold_room') l.products.forEach((p) => c.fresh.add(p));
         const same = c.levels.find((x) => x.title === l.title);
         if (same) same.products.push(...l.products);
         else c.levels.push({ title: l.title, products: [...l.products] });
@@ -30,32 +33,33 @@ export function contentsOf(s: Pick<Structure, 'aisles'>): Contents {
   return out;
 }
 
-const fits = (t: LayoutItem['t'], p: ProductRow) => t === undefined || (t === 'frio') === p.cold;
+/** An estante holds its code's abarrotes. The code's carnes (dairy, deli, Calii Fresh) are in a cold room, so they only
+ *  show in a place marked 'frio', or when the code has nothing else. */
+const isCold = (i: Pick<LayoutItem, 'c' | 't'>, c: Place) => i.t === 'frio' || (i.t === undefined && !c.levels.some((l) => l.products.some((p) => !c.fresh.has(p))));
 
 /** null = its code isn't known, or isn't in the sorting. */
 export function contentOf(i: Pick<LayoutItem, 'c' | 't'>, all: Contents): Content | null {
   const c = i.c === undefined ? undefined : all.get(i.c);
   if (!c) return null;
-  const levels = c.levels.map((l) => ({ title: l.title, products: l.products.filter((p) => fits(i.t, p)) })).filter((l) => l.products.length > 0);
+  const cold = isCold(i, c);
+  const levels = c.levels.map((l) => ({ title: l.title, products: l.products.filter((p) => c.fresh.has(p) === cold) })).filter((l) => l.products.length > 0);
   const ps = new Map<string, ProductRow>();
   for (const p of levels.flatMap((l) => l.products)) if (!ps.get(p.id)?.counts) ps.set(p.id, p);
   const n = (level: 1 | 2) => [...ps.values()].filter((p) => p.counts && p.level === level).length;
   return { products: ps.size, level1: n(1), level2: n(2), levels };
 }
 
-export interface Pending { c: string; t?: 'frio' | 'seco'; freezer: boolean; products: number }
+export interface Pending { c: string; t?: 'frio'; freezer: boolean; products: number }
 
-/** Codes with products in the sorting that no place of the map covers, in order. */
+/** Codes with products in the sorting that no place of the map covers, in order. A code can miss only its cold part. */
 export function pendingPlaces(items: readonly LayoutItem[], all: Contents): Pending[] {
-  const placed = new Set(items.filter((i) => i.c !== undefined).map(placeKey));
   const out: Pending[] = [];
-  for (const [c, { freezer }] of all) {
-    if (placed.has(placeKey({ c }))) continue;
-    const half = (['seco', 'frio'] as const).filter((t) => placed.has(placeKey({ c, t })));
-    const missing: (LayoutItem['t'])[] = half.length === 0 ? [undefined] : (['seco', 'frio'] as const).filter((t) => !half.includes(t));
-    for (const t of missing) {
-      const products = contentOf({ c, t }, all)!.products;
-      if (products > 0) out.push({ c, ...(t ? { t } : {}), freezer, products });
+  for (const [c, place] of all) {
+    const placed = items.filter((i) => i.c === c).map((i) => isCold(i, place));
+    for (const cold of [false, true]) {
+      if (placed.includes(cold)) continue;
+      const products = contentOf({ c, t: cold ? 'frio' : 'seco' }, all)!.products;
+      if (products > 0) out.push({ c, ...(cold ? { t: 'frio' as const } : {}), freezer: place.freezer, products });
     }
   }
   return out.sort((a, b) => a.c.localeCompare(b.c, 'es', { numeric: true }));

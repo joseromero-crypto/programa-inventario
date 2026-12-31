@@ -14,7 +14,7 @@ export interface LayoutItem {
   l?: string;
   /** Code in the sorting. Without it, the place exists but its code isn't known yet. */
   c?: string;
-  /** Only part of the code's products, when two places share it (Contry's A-5: the aisle's and Lácteos'). */
+  /** Which part of a shared code: 'frio' = its carnes, in a cold room (Contry's A-5 in Lácteos). Otherwise, the rest. */
   t?: 'frio' | 'seco';
   /** Position still to confirm: dashed. */
   u?: boolean;

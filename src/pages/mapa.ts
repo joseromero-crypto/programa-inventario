@@ -22,6 +22,9 @@ import type { HubRef } from '../router';
 import { confirmDialog, errorBox, esc, fmtInt, header, pinDialog, toast } from '../ui';
 import { planDetail, planLine, product, qtyText } from './estructura';
 
+/** Who confirms a place: a code's carnes go with the cold room, not with its aisle. */
+const planOf = (i: Pick<LayoutItem, 'c' | 't'>, a: Assignments) => (i.t === 'frio' ? a.coldRoom() : a.rack(i.c!));
+
 type Paint = 'products' | 'priority' | 'week';
 const PAINTS: [Paint, string][] = [['products', 'Productos'], ['priority', 'Prioridad'], ['week', 'Esta semana']];
 const MODES: [edit.Mode, string][] = [['aisle', 'Pasillo'], ['piece', 'Una pieza'], ['building', 'Paredes y cuartos']];
@@ -198,7 +201,7 @@ function mount(box: HTMLElement, hub: HubRef, first: SavedLayout): void {
       return {
         tone: (i) => {
           if (i.c === undefined) return { cls: 'is-none', says: '' };
-          const s = weekState(a.rack(i.c), t);
+          const s = weekState(planOf(i, a), t);
           return { cls: `is-${s}`, says: WEEK[s].toLowerCase() };
         },
         legend: legend((Object.keys(WEEK) as WeekState[]).map((s) => swatch(`is-${s}`, s === 'none' ? 'Sin visita o sin código' : WEEK[s])).join('')),
@@ -235,8 +238,8 @@ function mount(box: HTMLElement, hub: HubRef, first: SavedLayout): void {
     if (i.c === undefined) return `${head}<p class="c-help">Todavía no se sabe su código. Se escribe en Editar mapa.</p>`;
     if (!data) return `${head}<p class="c-help">${esc(note)}</p>`;
     const c = contentOf(i, data.all);
-    const list = data.a?.rack(i.c) ?? [];
-    const plan = data.t && list.length ? `<div>${planLine(list, data.t)}${planDetail(list, data.t)}${i.t ? `<p class="c-help">El plan visita ${esc(i.c)} completo: no separa lo refrigerado de lo seco.</p>` : ''}</div>` : '';
+    const list = data.a ? planOf(i, data.a) : [];
+    const plan = data.t && list.length ? `<div>${planLine(list, data.t)}${planDetail(list, data.t)}${i.t === 'frio' ? '<p class="c-help">Se confirma con el cuarto frío, que el plan toma en dos partes.</p>' : ''}</div>` : '';
     if (!c || c.products === 0) return `${head}${plan}<p class="c-help">El sorting no tiene productos aquí.</p>`;
     const n = (x: number, one: string, many: string) => `<span><b>${fmtInt(x)}</b> ${x === 1 ? one : many}</span>`;
     return `${head}
@@ -288,7 +291,7 @@ function mount(box: HTMLElement, hub: HubRef, first: SavedLayout): void {
       <h2 class="c-h2">${esc(row ? `Pasillo ${edit.rowOf(i)}, ${sel.length} estantes` : titleOf(i))}</h2>
       <div class="c-stack" data-form>
         ${!row && holds ? `<label class="c-field"><span class="c-label">Código en el sorting</span><input class="c-input c-input--sm" name="code" maxlength="20" autocomplete="off" value="${esc(i.c ?? '')}" placeholder="Sin código"></label>` : ''}
-        ${!row && i.k === 'rack' && i.c !== undefined ? `<label class="c-field"><span class="c-label">Qué productos de ese código</span><select class="c-select c-select--sm" name="part">${[['', 'Todos'], ['seco', 'Solo los secos'], ['frio', 'Solo los refrigerados']].map(([v, l]) => `<option value="${v}"${(i.t ?? '') === v ? ' selected' : ''}>${l}</option>`).join('')}</select></label>` : ''}
+        ${!row && i.k === 'rack' && i.c !== undefined ? `<label class="c-field"><span class="c-label">Qué productos de ese código</span><select class="c-select c-select--sm" name="part">${[['', 'Abarrotes'], ['frio', 'Carnes, lácteos y Calii Fresh']].map(([v, l]) => `<option value="${v}"${(i.t === 'frio' ? 'frio' : '') === v ? ' selected' : ''}>${l}</option>`).join('')}</select></label>` : ''}
         ${!row && !holds ? `<label class="c-field"><span class="c-label">Nombre</span><input class="c-input c-input--sm" name="label" maxlength="40" autocomplete="off" value="${esc(i.l ?? '')}"></label>` : ''}
         <div class="ic-map-sizes">${num('a', building ? 'Ancho (cm)' : 'Largo (cm)', a)}${num('b', building ? 'Alto (cm)' : 'Fondo (cm)', b)}</div>
         ${building ? '' : check('unsure', 'Posición por confirmar', sel.some((x) => x.u))}
@@ -302,7 +305,7 @@ function mount(box: HTMLElement, hub: HubRef, first: SavedLayout): void {
   function extra(): void {
     const el = $('[data-extra]');
     const missing = data ? pendingPlaces(items(), data.all) : [];
-    const part = (t?: 'frio' | 'seco') => (t === 'frio' ? ' refrigerado' : t === 'seco' ? ' seco' : '');
+    const part = (t?: 'frio') => (t ? ' refrigerado' : '');
     const tray = !data ? '' : `
       <h2 class="c-h2">Por ubicar</h2>
       <p class="c-help">${missing.length === 0 ? 'Todos los códigos del sorting están en el mapa.' : `Tienen productos en el sorting, pero no están en el mapa.${editing ? ' Toca uno para ponerlo.' : ''}`}</p>
@@ -445,7 +448,7 @@ function mount(box: HTMLElement, hub: HubRef, first: SavedLayout): void {
     if (f.name === 'code' || f.name === 'part') {
       const code = form.querySelector<HTMLInputElement>('[name=code]')!.value;
       const part = form.querySelector<HTMLSelectElement>('[name=part]')?.value ?? '';
-      const next = edit.setCode(items(), id, code, part === 'frio' || part === 'seco' ? part : undefined);
+      const next = edit.setCode(items(), id, code, part === 'frio' ? part : undefined);
       return typeof next === 'string' ? bad(next) : change(next);
     }
     if (f.name === 'label') {
